@@ -159,7 +159,11 @@ void rasterizeS_c(uint16* pixel, const VertexLink* L, const VertexLink* R)
 
 void rasterizeF_c(uint16* pixel, const VertexLink* L, const VertexLink* R)
 {
+#if defined(HOST_BUILD)
+    uint32 color = (uint32)(uintptr_t)R & 0xFFu;
+#else
     uint32 color = (uint32)R;
+#endif
     color = gLightmap[(L->v.g << 8) | color];
     color |= (color << 8);
 

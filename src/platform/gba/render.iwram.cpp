@@ -592,7 +592,9 @@ X_NOINLINE void rasterize_c(uint32 flags, VertexLink* top)
 
     uint32 type = (flags >> FACE_TYPE_SHIFT) & FACE_TYPE_MASK;
 
-    VertexLink* R = (type == FACE_TYPE_F) ? (VertexLink*)(flags & 0xFF) : top;
+    VertexLink* R = (type == FACE_TYPE_F)
+        ? (VertexLink*)(uintptr_t)(flags & 0xFFu)
+        : top;
 
     gRasterProc[type]((uint16*)pixel, top, R);
 }
