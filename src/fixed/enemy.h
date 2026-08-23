@@ -1194,7 +1194,144 @@ struct Bat : Enemy
 
 struct Crocodile : Enemy
 {
+    enum {
+        HIT_MASK = 0x000003FC,
+
+        DIST_BITE = 435,
+        DIST_TURN = 1024 * 3,
+        DAMAGE = 25,
+
+        ANIM_DEATH_LAND = 11,
+        ANIM_DEATH_WATER = 4
+    };
+
+    enum {
+        STATE_NONE,
+        STATE_STOP,
+        STATE_RUN,
+        STATE_WALK,
+        STATE_TURN,
+        STATE_BITE,
+        STATE_UNUSED,
+        STATE_DEATH
+    };
+
+    enum {
+        STATE_WATER_SWIM = 1,
+        STATE_WATER_BITE,
+        STATE_WATER_DEATH
+    };
+
     Crocodile(Room* room) : Enemy(room, 20, 341, 600, AGGRESSION_LVL_2) {}
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        Enemy::hit(damage, point, 0);
+
+        if (health <= 0) {
+            int32 deathAnim = (type == ITEM_CROCODILE_WATER) ? ANIM_DEATH_WATER : ANIM_DEATH_LAND;
+            animSet(level.models[type].animIndex + deathAnim, true);
+        }
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (type == ITEM_CROCODILE_WATER)
+        {
+            switch (state)
+            {
+                case STATE_WATER_SWIM:
+                {
+                    extraE->maxTurn = ENEMY_TURN_5;
+                    if (tinfo.front && hitMask)
+                        return STATE_WATER_BITE;
+                    break;
+                }
+
+                case STATE_WATER_BITE:
+                {
+                    if (hitMask) {
+                        if (!nextState) {
+                            bite(DAMAGE, _vec3i(5, -21, 467), 9);
+                            nextState = STATE_WATER_SWIM;
+                        }
+                        return goalState;
+                    }
+                    return STATE_WATER_SWIM;
+                }
+            }
+            return goalState;
+        }
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if (tinfo.canAttack && tinfo.dist < DIST_BITE)
+                    return STATE_BITE;
+                switch (mood)
+                {
+                    case MOOD_ESCAPE: return STATE_RUN;
+                    case MOOD_ATTACK: return (tinfo.front || tinfo.dist < DIST_TURN) ? STATE_RUN : STATE_TURN;
+                    case MOOD_STALK:  return STATE_WALK;
+                    default: break;
+                }
+                break;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (tinfo.front && (hitMask & HIT_MASK))
+                    return STATE_STOP;
+                switch (mood)
+                {
+                    case MOOD_SLEEP: return STATE_STOP;
+                    case MOOD_STALK: return STATE_WALK;
+                    case MOOD_ATTACK:
+                        if (tinfo.dist > DIST_TURN && !tinfo.front)
+                            return STATE_STOP;
+                        break;
+                    default: break;
+                }
+                break;
+            }
+
+            case STATE_WALK:
+            {
+                extraE->maxTurn = ENEMY_TURN_2;
+                if (tinfo.front && (hitMask & HIT_MASK))
+                    return STATE_STOP;
+                if (mood == MOOD_SLEEP)
+                    return STATE_STOP;
+                if (mood == MOOD_ATTACK || mood == MOOD_ESCAPE)
+                    return STATE_RUN;
+                break;
+            }
+
+            case STATE_TURN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (tinfo.front)
+                    return STATE_WALK;
+                break;
+            }
+
+            case STATE_BITE:
+            {
+                if (!nextState) {
+                    bite(DAMAGE, _vec3i(5, -21, 467), 9);
+                    nextState = STATE_STOP;
+                }
+                break;
+            }
+        }
+
+        return goalState;
+    }
 
     virtual void initExtra()
     {
@@ -1204,6 +1341,7 @@ struct Crocodile : Enemy
         } else {
             extraE->nav.stepHeight = 20 * 1024;
             extraE->nav.dropHeight = -20 * 1024;
+            extraE->nav.vSpeed = 16;
         }
     }
 };
@@ -1211,6 +1349,28 @@ struct Crocodile : Enemy
 
 struct Lion : Enemy
 {
+    enum {
+        HIT_MASK = 0x380066,
+
+        DIST_ATTACK = 1024,
+        DAMAGE_ATTACK = 150,
+        DAMAGE_BITE = 250,
+
+        ANIM_DEATH_LION = 7,
+        ANIM_DEATH_PUMA = 4
+    };
+
+    enum {
+        STATE_NONE,
+        STATE_STOP,
+        STATE_WALK,
+        STATE_RUN,
+        STATE_ATTACK,
+        STATE_DEATH,
+        STATE_ROAR,
+        STATE_BITE
+    };
+
     Lion(Room* room) : Enemy(room, 1, 341, 400, AGGRESSION_LVL_2)
     {
         switch (type)
@@ -1224,6 +1384,78 @@ struct Lion : Enemy
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
         Enemy::hit(damage, point, (type == ITEM_PUMA) ? 0 : SND_HIT_LION);
+
+        if (health <= 0) {
+            int32 deathAnim = (type == ITEM_PUMA) ? ANIM_DEATH_PUMA : ANIM_DEATH_LION;
+            animSet(level.models[type].animIndex + deathAnim + RAND_LOGIC(2), true);
+        }
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if (nextState)
+                    return nextState;
+                if (mood == MOOD_SLEEP)
+                    return STATE_WALK;
+                if (tinfo.front && (hitMask & HIT_MASK))
+                    return STATE_BITE;
+                if (tinfo.front && tinfo.dist < DIST_ATTACK)
+                    return STATE_ATTACK;
+                return STATE_RUN;
+            }
+
+            case STATE_WALK:
+            {
+                extraE->maxTurn = ENEMY_TURN_2;
+                if (mood != MOOD_SLEEP)
+                    return STATE_STOP;
+                if (rand_logic() < 0x20) {
+                    nextState = STATE_ROAR;
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if ((mood == MOOD_SLEEP) ||
+                    (tinfo.front && tinfo.dist < DIST_ATTACK) ||
+                    (tinfo.front && (hitMask & HIT_MASK)))
+                    return STATE_STOP;
+                if (mood == MOOD_ESCAPE && rand_logic() < 0x20) {
+                    nextState = STATE_ROAR;
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_ATTACK:
+            case STATE_BITE:
+            {
+                if (!nextState && (hitMask & HIT_MASK)) {
+                    bite((state == STATE_ATTACK) ? DAMAGE_ATTACK : DAMAGE_BITE,
+                         _vec3i(-2, -10, 132), 21);
+                    nextState = STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_ROAR:
+            {
+                extraE->maxTurn = ENEMY_TURN_2;
+                break;
+            }
+        }
+
+        return goalState;
     }
 
     virtual void initExtra()
@@ -1248,11 +1480,120 @@ struct Gorilla : Enemy
 
 struct Rat : Enemy
 {
+    enum {
+        HIT_MASK = 0x0300018F,
+
+        DIST_BITE = 341,
+        DIST_ATTACK = 1536,
+        DAMAGE = 20,
+
+        ANIM_DEATH_LAND = 8,
+        ANIM_DEATH_WATER = 2
+    };
+
+    enum {
+        /* Land (ITEM_RAT_LAND) */
+        STATE_NONE,
+        STATE_STOP,
+        STATE_ATTACK,
+        STATE_RUN,
+        STATE_BITE,
+        STATE_DEATH,
+        STATE_WAIT
+    };
+
+    enum {
+        /* Water (ITEM_RAT_WATER) — same numeric IDs as TR anim set */
+        STATE_WATER_SWIM = 1,
+        STATE_WATER_BITE,
+        STATE_WATER_DEATH
+    };
+
     Rat(Room* room) : Enemy(room, 5, 204, 200, AGGRESSION_LVL_2) {}
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
         Enemy::hit(damage, point, SND_HIT_RAT);
+
+        if (health <= 0) {
+            int32 deathAnim = (type == ITEM_RAT_WATER) ? ANIM_DEATH_WATER : ANIM_DEATH_LAND;
+            animSet(level.models[type].animIndex + deathAnim, true);
+        }
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (type == ITEM_RAT_WATER)
+        {
+            switch (state)
+            {
+                case STATE_WATER_SWIM:
+                {
+                    extraE->maxTurn = ENEMY_TURN_5;
+                    if (tinfo.front && (hitMask & HIT_MASK))
+                        return STATE_WATER_BITE;
+                    break;
+                }
+
+                case STATE_WATER_BITE:
+                {
+                    if (!nextState && tinfo.front && (hitMask & HIT_MASK)) {
+                        bite(DAMAGE, _vec3i(0, -11, 108), 3);
+                        nextState = STATE_WATER_SWIM;
+                    }
+                    return STATE_NONE;
+                }
+            }
+            return goalState;
+        }
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if (nextState)
+                    return nextState;
+                if (tinfo.canAttack && tinfo.dist < DIST_BITE)
+                    return STATE_BITE;
+                return STATE_RUN;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (tinfo.front && (hitMask & HIT_MASK))
+                    return STATE_STOP;
+                if (tinfo.canAttack && tinfo.dist < DIST_ATTACK)
+                    return STATE_ATTACK;
+                if (tinfo.front && rand_logic() < 0x180) {
+                    nextState = STATE_WAIT;
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_ATTACK:
+            case STATE_BITE:
+            {
+                if (!nextState && tinfo.front && (hitMask & HIT_MASK)) {
+                    bite(DAMAGE, _vec3i(0, -11, 108), 3);
+                    nextState = (state == STATE_ATTACK) ? STATE_RUN : STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_WAIT:
+            {
+                if (mood == MOOD_SLEEP || rand_logic() < 0x180)
+                    return STATE_STOP;
+                break;
+            }
+        }
+
+        return goalState;
     }
 };
 

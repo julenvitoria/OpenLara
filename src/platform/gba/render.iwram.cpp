@@ -1,4 +1,4 @@
-#include "common.h"
+#include "ol/common.h"
 
 struct Vertex
 {
@@ -33,6 +33,9 @@ ViewportRel viewportRel;
     uint16 fb[FRAME_WIDTH * FRAME_HEIGHT];
 #elif defined(__DOS__)
     uint16 fb[FRAME_WIDTH * FRAME_HEIGHT];
+#elif defined(__GNW__)
+    /* MODE4: two palette indices per uint16 (same footprint as GBA VRAM page). */
+    uint16 fb[(FRAME_WIDTH * FRAME_HEIGHT) / 2];
 #endif
 
 enum FaceType {
@@ -198,7 +201,9 @@ void transformRoom_c(const RoomVertex* vertices, int32 count)
         int32 fog = z - FOG_MIN;
         if (fog > 0)
         {
-            vg += fog >> (FOG_SHIFT + 3);
+            /* Match transformRoom_asm: fog contribution is >> 7 in world units
+             * (asm: z already OT-shifted, then lsr #(3 + FOG_SHIFT_asm - OT_SHIFT)). */
+            vg += fog >> 7;
             if (vg > 31)
             {
                 vg = 31;
@@ -226,7 +231,9 @@ void transformRoom_c(const RoomVertex* vertices, int32 count)
         res->x = x;
         res->y = y;
         res->z = z;
-        res->g = vg >> 8;
+        /* vg is already 0..31 (see lsr #27 in transformRoom_asm). Do NOT >> 8 —
+         * that zeroed shade/fog on every non-ASM platform (GBA uses the asm path). */
+        res->g = vg;
         res->clip = clip;
     }
 }
@@ -672,7 +679,7 @@ void flush_c()
                     if (top->v.y > ptr[2].v.y) top = ptr + 2;
                     if (!(flags & FACE_TRIANGLE))
                     {
-                        if (top->v.y > v[3].v.y) top = ptr + 3;
+                        if (top->v.y > ptr[3].v.y) top = ptr + 3;
                     }
                     rasterize(flags, top);
                 }

@@ -1247,8 +1247,22 @@ struct Inventory
             {
                 if (passportPage == PASSPORT_PAGE_LOAD_GAME)
                 {
+#if defined(__GNW__)
+                    /* Full campaign + Unfinished Business (skip cuts / title / gym). */
+                    for (int32 id = (int32)LVL_TR1_1; id <= (int32)LVL_TR1_END2; id++)
+                    {
+                        if (id == (int32)LVL_TR1_CUT_1 || id == (int32)LVL_TR1_CUT_2 ||
+                            id == (int32)LVL_TR1_CUT_3 || id == (int32)LVL_TR1_CUT_4)
+                            continue;
+                        if (!gLevelInfo[id].data)
+                            continue;
+                        OPTION_BTN(gLevelInfo[id].title, id);
+                    }
+#else
+                    /* Upstream GBA demo ships LEVEL1/LEVEL2 only. */
                     OPTION_BTN(STR_TR1_LEVEL1, LVL_TR1_1);
                     OPTION_BTN(STR_TR1_LEVEL2, LVL_TR1_2);
+#endif
                     if (osCheckSave())
                     {
                         OPTION_SPACE();
@@ -1304,8 +1318,23 @@ struct Inventory
         if (optionsCount == 0)
             return;
 
+        int32 maxRows = (FRAME_HEIGHT - 28) / 18;
+        if (maxRows < 1)
+            maxRows = 1;
+
+        int32 first = 0;
+        int32 visible = optionsCount;
+        if (optionsCount > maxRows) {
+            visible = maxRows;
+            first = optionIndex - maxRows / 2;
+            if (first < 0)
+                first = 0;
+            if (first > optionsCount - maxRows)
+                first = optionsCount - maxRows;
+        }
+
         int32 w = optionsWidth;
-        int32 h = optionsHeight;
+        int32 h = visible * 18 + 4;
         int32 y = (FRAME_HEIGHT - h) / 2 - 12;
 
         renderFill((FRAME_WIDTH - w) / 2 + 1, y + 1, w - 2, h - 2, 25, 2);
@@ -1315,7 +1344,7 @@ struct Inventory
         h = 18;
         y += 2;
 
-        for (int32 i = 0; i < optionsCount; i++)
+        for (int32 i = first; i < first + visible; i++)
         {
             const Option &opt = options[i];
 

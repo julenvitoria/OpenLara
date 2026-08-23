@@ -14,11 +14,14 @@ EWRAM_DATA LevelID gNextLevel = LVL_MAX;
 
 void nextLevel(LevelID next)
 {
-    if ((next == LVL_TR1_3A) && (inventory.state == INV_STATE_NONE)) // alpha version
+#ifdef __GBA__
+    /* Upstream GBA demo ends after LEVEL2. */
+    if ((next == LVL_TR1_3A) && (inventory.state == INV_STATE_NONE))
     {
         inventory.open(players[0], INV_PAGE_END);
         return;
     }
+#endif
     gNextLevel = next;
 }
 

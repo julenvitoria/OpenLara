@@ -1,7 +1,13 @@
 #ifndef H_RASTERIZER_MODE4
 #define H_RASTERIZER_MODE4
 
+#if defined(__GNW__)
+#ifndef H_COMMON
+#include "ol/common.h"
+#endif
+#else
 #include "common.h"
+#endif
 
 extern uint8 gLightmap[256 * 32];
 extern const uint8* gTile;

@@ -159,6 +159,20 @@
         MARS_CMD_CLEAR,
         MARS_CMD_FLUSH
     };
+#elif defined(__GNW__)
+    #define USE_DIV_TABLE
+    /* Mutable texture/sprite tables in RAM; PKD blob can live in flash (RO). */
+    #define ROM_READ
+
+    #define MODE4
+    #define FRAME_WIDTH  240
+    #define FRAME_HEIGHT 160
+
+    #define USE_FMT     (LVL_FMT_PKD)
+
+    /* Freestanding Cortex-M7 / Retro-Go SD homebrew — no tonc, no GBA ASM. */
+    #include <stddef.h>
+    #include <stdint.h>
 #else
     #error unsupported platform
 #endif
@@ -186,9 +200,12 @@
     #include <string.h>
 #endif
 
-#include "stdio.h" // TODO_3DO armcpp bug?
-
-#include <math.h>
+#if defined(__GNW__)
+    #include "gnw_compat.h"
+#else
+    #include "stdio.h" // TODO_3DO armcpp bug?
+    #include <math.h>
+#endif
 #include <limits.h>
 
 #ifndef USE_FMT
@@ -209,6 +226,14 @@
     #define VIEW_DIST (10 << 10)
 // skip collideSpheres for enemies
     #define FAST_HITMASK
+#endif
+
+#ifdef __GNW__
+/* H7B0: restore plants / more enemies, but keep GBA fog distance — a longer
+ * VIEW_DIST leaves noisy/incorrect texels in far “black” clip regions. */
+    #define LOD_TRAP_FLOOR
+    #define MAX_ENEMIES 8
+    #define VIEW_DIST (10 << 10)
 #endif
 
 #ifdef __3DO__
@@ -312,7 +337,9 @@ X_INLINE int32 abs(int32 x) {
 }
 #endif
 
-#if defined(__GBA__) || defined(__NDS__) || defined(__32X__)
+#if defined(__GNW__)
+    #define int2str(x,str) gnw_itoa(x, str, 10)
+#elif defined(__GBA__) || defined(__NDS__) || defined(__32X__)
     #define int2str(x,str) itoa(x, str, 10)
 #elif defined(__3DO__)
     #define int2str(x,str) sprintf(str, "%d", x)
@@ -350,6 +377,8 @@ X_INLINE int32 abs(int32 x) {
     extern uint16 fb[FRAME_WIDTH * FRAME_HEIGHT];
 #elif defined(__DOS__)
     extern uint16 fb[FRAME_WIDTH * FRAME_HEIGHT];
+#elif defined(__GNW__)
+    extern uint16 fb[(FRAME_WIDTH * FRAME_HEIGHT) / 2];
 #endif
 
 #define STATIC_MESH_FLAG_NO_COLLISION   1
@@ -412,6 +441,19 @@ extern uint8* vramPtr;
     #define SND_SAMPLES      1024
     #define SND_OUTPUT_FREQ  11025
     #define SND_SAMPLE_FREQ  11025
+    #define SND_ENCODE(x)    ((x) + 128)
+    #define SND_DECODE(x)    ((x) - 128)
+    #define SND_MIN          -128
+    #define SND_MAX          127
+#elif defined(__GNW__)
+    /*
+     * GBA ADPCM/music is ~10512 Hz; firmware has no 10512 but has 11025.
+     * Play tracks 1:1 at 11025 (≈5% fast vs GBA, no resample artifacts).
+     * PCM SFX stay authored at 22050 and are rate-converted via CALC_INC.
+     */
+    #define SND_SAMPLES      368
+    #define SND_OUTPUT_FREQ  11025
+    #define SND_SAMPLE_FREQ  22050
     #define SND_ENCODE(x)    ((x) + 128)
     #define SND_DECODE(x)    ((x) - 128)
     #define SND_MIN          -128
@@ -809,7 +851,7 @@ struct RoomVertex
 {
 #if defined(__3DO__)
     uint16 xyz565;
-#elif defined(__GBA__) || defined(__GBA_WIN__) || defined(__32X__)
+#elif defined(__GBA__) || defined(__GBA_WIN__) || defined(__32X__) || defined(__GNW__)
     uint8 x, y, z, g;
 #else
     uint8 x, y, z, g;
@@ -2807,7 +2849,7 @@ void matrixFrame_c(const void* pos, const void* angles);
 void matrixFrameLerp(const void* pos, const void* anglesA, const void* anglesB, int32 delta, int32 rate);
 void matrixSetView(const vec3i &pos, int32 angleX, int32 angleY);
 
-#if defined(__GBA__) || defined(__GBA_WIN__)
+#if defined(__GBA__) || defined(__GBA_WIN__) || defined(__GNW__)
 #define renderInit()
 #define renderFree()
 #define renderSwap()
