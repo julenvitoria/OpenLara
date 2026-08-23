@@ -1048,13 +1048,7 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
                     }
                 
                     camera->speed = (FD_SPEED(cam) << 3) + 1;
-                    /* timer==0 cinematics (e.g. LEVEL6 spawn CAM#5) must use OBJECT
-                     * so they persist; FIXED is reset every frame otherwise. */
-                    if (!lara || FD_TIMER(cam) == 0) {
-                        camera->mode = CAMERA_MODE_OBJECT;
-                    } else {
-                        camera->mode = CAMERA_MODE_FIXED;
-                    }
+                    camera->mode = lara ? CAMERA_MODE_FIXED : CAMERA_MODE_OBJECT;
 
 #if defined(__GNW__) || defined(HOST_BUILD)
                     CAM_LOG("cam: ACTIVATE idx=%ld mode=%d timer=%ld trigType=%ld lara=%d tgt=%p speed=%ld\n",

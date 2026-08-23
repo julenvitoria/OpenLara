@@ -256,6 +256,13 @@ void gameLoadLevel(const void* data)
 
             if (gLastFloorData) {
                 checkTrigger(gLastFloorData, lara);
+                /* Spawn timer==0 cinematics (e.g. Midas CAM#5) must stay OBJECT;
+                 * runtime pad triggers use FIXED and return to FOLLOW. */
+                if (lara->extraL->camera.index >= 0 &&
+                    lara->extraL->camera.timer == 0)
+                {
+                    lara->extraL->camera.mode = CAMERA_MODE_OBJECT;
+                }
                 lara->extraL->camera.update();
 
 #if defined(__GNW__) || defined(HOST_BUILD)

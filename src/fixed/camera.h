@@ -390,13 +390,7 @@ void Camera::updateFixed()
     }
     else
     {
-        view.pos = cam->pos;
-        view.room = rooms + cam->roomIndex;
-
-        Room* nextRoom = view.room->getRoom(view.pos.x, view.pos.y, view.pos.z);
-        if (nextRoom) {
-            view.room = nextRoom;
-        }
+        move(best, 1);
     }
 
     lastFixed = true;
