@@ -1,6 +1,10 @@
 #ifndef H_ROOM
 #define H_ROOM
 
+#if defined(__GNW__) || defined(HOST_BUILD)
+#include "gnw_cam_debug.h"
+#endif
+
 #include "common.h"
 
 EWRAM_DATA Room* roomsList[MAX_ROOM_LIST];
@@ -907,7 +911,7 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
         checkCamera(fd, camera);
     }
 
-    if (!lara && FD_TRIGGER_TYPE(cmd) != TRIGGER_TYPE_OBJECT)
+    if (!lara && FD_TRIGGER_TYPE(cmd) != TRIGGER_TYPE_OBJECT && FD_TRIGGER_TYPE(cmd) != TRIGGER_TYPE_ACTIVATE)
         return;
 
     if (lara)
@@ -1044,13 +1048,28 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
                     }
                 
                     camera->speed = (FD_SPEED(cam) << 3) + 1;
-                    camera->mode = lara ? CAMERA_MODE_FIXED : CAMERA_MODE_OBJECT;
+                    /* timer==0 cinematics (e.g. LEVEL6 spawn CAM#5) must use OBJECT
+                     * so they persist; FIXED is reset every frame otherwise. */
+                    if (!lara || FD_TIMER(cam) == 0) {
+                        camera->mode = CAMERA_MODE_OBJECT;
+                    } else {
+                        camera->mode = CAMERA_MODE_FIXED;
+                    }
+
+#if defined(__GNW__) || defined(HOST_BUILD)
+                    CAM_LOG("cam: ACTIVATE idx=%ld mode=%d timer=%ld trigType=%ld lara=%d tgt=%p speed=%ld\n",
+                            (long)camera->index, (int)camera->mode, (long)camera->timer,
+                            (long)FD_TRIGGER_TYPE(cmd), lara != NULL,
+                            (void*)camera->lookAtItem, (long)camera->speed);
+#endif
                 }
                 break;
             }
 
             case TRIGGER_ACTION_FLOW:
-                // TODO flow
+                if (lara) {
+                    laraApplyFlow((Lara*)lara, FD_ARGS(triggerCmd));
+                }
                 break;
 
             case TRIGGER_ACTION_FLIP:
@@ -1122,8 +1141,10 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
                 break;
 
             case TRIGGER_ACTION_FLYBY:
+            {
                 FD_SET_END(triggerCmd, FD_END(*fd++));
                 break;
+            }
 
             case TRIGGER_ACTION_CUTSCENE:
                 break;
@@ -1137,6 +1158,24 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
     {
         camera->lookAtItem = cameraItem;
     }
+}
+
+void checkHeavyTriggers(const vec3i &pos, Room* room)
+{
+    if (!room)
+        return;
+
+    gLastFloorData = NULL;
+
+    int32 floorDummy = 1;
+    const Sector* sector = room->getSector(pos.x, pos.z);
+    sector->getTriggerFloorCeiling(pos.x, pos.y, pos.z, &floorDummy, NULL);
+
+    if (gLastFloorData) {
+        checkTrigger(gLastFloorData, NULL);
+    }
+
+    gLastFloorData = NULL;
 }
 
 #endif

@@ -1187,6 +1187,8 @@ struct ItemObjInfo {
 struct CollisionInfo;
 struct Lara;
 
+void laraApplyFlow(Lara* lara, int32 sinkIndex);
+
 #define ITEM_TYPES(E) \
     E( LARA                  ) \
     E( LARA_PISTOLS          ) \
@@ -1435,6 +1437,7 @@ struct Camera {
     Location getLocationForAngle(int32 angle, int32 distH, int32 distV);
     void clip(Location &loc);
     Location getBestLocation(bool clip);
+    void moveNoTrace(Location &to, int32 speed);
     void move(Location &to, int32 speed);
     void updateFree();
     void updateFollow(ItemObj* item);
@@ -2914,6 +2917,7 @@ void calcLightingDynamic(const Room* room, const vec3i &point);
 void calcLightingStatic(int32 intensity);
 
 void checkTrigger(const FloorData* fd, ItemObj* lara);
+void checkHeavyTriggers(const vec3i &pos, Room* room);
 void readLevel(const uint8 *data);
 bool trace(const Location &from, Location &to, bool accurate);
 

@@ -3,6 +3,10 @@
 
 #include "common.h"
 
+#if defined(__GNW__) || defined(HOST_BUILD)
+#include "gnw_cam_debug.h"
+#endif
+
 #define CAM_SPEED               (1 << 3)
 #define CAM_ROT_SPEED           (1 << 9)
 #define CAM_DIST_FOLLOW         1536
@@ -217,7 +221,7 @@ Location Camera::getBestLocation(bool clip)
     return best;
 }
 
-void Camera::move(Location &to, int32 speed)
+void Camera::moveNoTrace(Location &to, int32 speed)
 {
     clip(to);
 
@@ -241,6 +245,11 @@ void Camera::move(Location &to, int32 speed)
 
     view.pos += d;
     view.room = to.room->getRoom(view.pos.x, view.pos.y, view.pos.z);
+}
+
+void Camera::move(Location &to, int32 speed)
+{
+    moveNoTrace(to, speed);
 
     const Sector* sector = view.room->getSector(view.pos.x, view.pos.z);
 
@@ -358,12 +367,43 @@ void Camera::updateFixed()
 {
     const FixedCamera* cam = level.cameras + index;
 
+#if defined(__GNW__) || defined(HOST_BUILD)
+    static vec3i s_lastFixedLogPos = {0, 0, 0};
+    if (view.pos.x != s_lastFixedLogPos.x || view.pos.y != s_lastFixedLogPos.y ||
+        view.pos.z != s_lastFixedLogPos.z)
+    {
+        s_lastFixedLogPos = view.pos;
+        CAM_LOG("cam: updateFixed idx=%ld pos=(%ld,%ld,%ld) room=%d mode=%d timer=%ld speed=%ld\n",
+                (long)index, (long)view.pos.x, (long)view.pos.y, (long)view.pos.z,
+                (int)cam->roomIndex, (int)mode, (long)timer, (long)speed);
+    }
+#endif
+
     Location best;
     best.pos = cam->pos;
     best.room = rooms + cam->roomIndex;
 
+    if (speed > 1 &&
+        (view.pos.x != cam->pos.x || view.pos.y != cam->pos.y || view.pos.z != cam->pos.z))
+    {
+        moveNoTrace(best, speed);
+    }
+    else
+    {
+        view.pos = cam->pos;
+        view.room = rooms + cam->roomIndex;
+
+        Room* nextRoom = view.room->getRoom(view.pos.x, view.pos.y, view.pos.z);
+        if (nextRoom) {
+            view.room = nextRoom;
+        }
+    }
+
     lastFixed = true;
-    move(best, 1);
+
+    if (mode == CAMERA_MODE_OBJECT || mode == CAMERA_MODE_FIXED) {
+        checkHeavyTriggers(view.pos, view.room);
+    }
 
     if (timer != 0)
     {
@@ -410,6 +450,13 @@ void Camera::lookAt(int32 offset)
 
 void Camera::update()
 {
+#if defined(__GNW__) || defined(HOST_BUILD)
+    const CameraMode modeIn = mode;
+    const int32 indexIn = index;
+    const int32 timerIn = timer;
+    const vec3i viewIn = view.pos;
+#endif
+
     if (mode == CAMERA_MODE_FREE)
     {
         updateFree();
@@ -492,8 +539,18 @@ void Camera::update()
     lastFixed = isFixed;
     lastIndex = index;
 
-    if (mode != CAMERA_MODE_OBJECT || timer == -1)
+    const bool keepCamera =
+        (mode == CAMERA_MODE_OBJECT && timer != -1) ||
+        (mode == CAMERA_MODE_FIXED && timer > 0 && timer != -1);
+
+    if (!keepCamera && (mode != CAMERA_MODE_OBJECT || timer == -1))
     {
+#if defined(__GNW__) || defined(HOST_BUILD)
+        if (modeIn == CAMERA_MODE_FIXED || modeIn == CAMERA_MODE_OBJECT) {
+            CAM_LOG("cam: reset FOLLOW (was mode=%d idx=%ld timer=%ld)\n",
+                    (int)modeIn, (long)indexIn, (long)timerIn);
+        }
+#endif
         mode = CAMERA_MODE_FOLLOW;
         index = -1;
         lastItem = lookAtItem;
@@ -508,6 +565,22 @@ void Camera::update()
     anglesFromVector(dir.x, dir.y, dir.z, angle.x, angle.y);
 
     matrixSetView(view.pos, angle.x, angle.y);
+
+#if defined(__GNW__) || defined(HOST_BUILD)
+    if (gCamDbgFrame < 120) {
+        if (modeIn != mode || viewIn.x != view.pos.x || viewIn.y != view.pos.y ||
+            viewIn.z != view.pos.z || gCamDbgFrame < 5)
+        {
+            CAM_LOG("cam: f%ld in m=%d idx=%ld t=%ld view=(%ld,%ld,%ld) -> m=%d idx=%ld view=(%ld,%ld,%ld) tgt=(%ld,%ld,%ld)\n",
+                    (long)gCamDbgFrame, (int)modeIn, (long)indexIn, (long)timerIn,
+                    (long)viewIn.x, (long)viewIn.y, (long)viewIn.z,
+                    (int)mode, (long)index,
+                    (long)view.pos.x, (long)view.pos.y, (long)view.pos.z,
+                    (long)target.pos.x, (long)target.pos.y, (long)target.pos.z);
+        }
+        gCamDbgFrame++;
+    }
+#endif
 }
 
 void Camera::toCombat()

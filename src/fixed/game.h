@@ -1,6 +1,10 @@
 #ifndef H_GAME
 #define H_GAME
 
+#if defined(__GNW__) || defined(HOST_BUILD)
+#include "gnw_cam_debug.h"
+#endif
+
 #include "common.h"
 #include "room.h"
 #include "camera.h"
@@ -225,6 +229,45 @@ void gameLoadLevel(const void* data)
     // level 3a
         //resetLara(0, 44, _vec3i(73798, 2304, 9819), ANGLE_90); // uw gears
         //resetLara(0, 51, _vec3i(41015, 3584, 34494), ANGLE_180); // valley
+
+        // Level-start sector triggers (fixed cameras, doors, etc.).
+        if (players[0])
+        {
+            Lara* lara = players[0];
+
+#if defined(__GNW__) || defined(HOST_BUILD)
+            gnwCamDbgReset();
+            CAM_LOG("cam: load level=%d lara=(%ld,%ld,%ld) room=%d\n",
+                    (int)gLevelID,
+                    (long)lara->pos.x, (long)lara->pos.y, (long)lara->pos.z,
+                    (int)(lara->room - rooms));
+#endif
+
+            gLastFloorData = NULL;
+            int32 floorDummy = 1;
+            const Sector* sector = lara->room->getSector(lara->pos.x, lara->pos.z);
+            sector->getTriggerFloorCeiling(lara->pos.x, lara->pos.y, lara->pos.z, &floorDummy, NULL);
+
+#if defined(__GNW__) || defined(HOST_BUILD)
+            CAM_LOG("cam: spawn trigger fd=%p floorIdx=%ld\n",
+                    (void*)gLastFloorData,
+                    gLastFloorData ? (long)(gLastFloorData - level.floors) : -1L);
+#endif
+
+            if (gLastFloorData) {
+                checkTrigger(gLastFloorData, lara);
+                lara->extraL->camera.update();
+
+#if defined(__GNW__) || defined(HOST_BUILD)
+                Camera* cam = &lara->extraL->camera;
+                CAM_LOG("cam: after spawn trigger mode=%d idx=%ld timer=%ld view=(%ld,%ld,%ld) lookAt=%p\n",
+                        (int)cam->mode, (long)cam->index, (long)cam->timer,
+                        (long)cam->view.pos.x, (long)cam->view.pos.y, (long)cam->view.pos.z,
+                        (void*)cam->lookAtItem);
+#endif
+            }
+            gLastFloorData = NULL;
+        }
     }
 
     drawLevelInit();
@@ -232,6 +275,8 @@ void gameLoadLevel(const void* data)
 
 void startLevel(LevelID id)
 {
+    gLevelID = id;
+
     gRandSeedLogic = osGetSystemTimeMS() * 3;
     gRandSeedDraw = osGetSystemTimeMS() * 7;
 

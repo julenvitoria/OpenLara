@@ -9,6 +9,10 @@
 #define ENEMY_TURN_4    ANGLE(4)
 #define ENEMY_TURN_5    ANGLE(5)
 
+#define HUMAN_DIST_WALK  (1024 * 3)
+#define HUMAN_DIST_SHOT  (1024 * 7)
+#define MAX_SHOT_DIST    (64 * 1024)
+
 EWRAM_DATA ExtraInfoEnemy enemiesExtra[MAX_ENEMIES];
 
 enum AggressionLevel
@@ -451,6 +455,33 @@ struct Enemy : ItemObj
         tinfo.target->hit(damage, offset, 0);
     }
 
+    bool targetIsVisible(int32 maxDist) const
+    {
+        return tinfo.front && tinfo.dist < maxDist;
+    }
+
+    void humanShot(int32 damage)
+    {
+        if (!tinfo.target || tinfo.target->health <= 0)
+            return;
+
+        if (tinfo.dist < HUMAN_DIST_SHOT)
+        {
+            int32 threshold = ((HUMAN_DIST_SHOT - tinfo.dist) << 14) / HUMAN_DIST_SHOT - (1 << 13);
+            if (rand_logic() < threshold)
+            {
+                tinfo.target->hit(damage, tinfo.target->pos, 0);
+                fxBlood(tinfo.target->pos, 0, 0);
+                return;
+            }
+        }
+
+        vec3i p = tinfo.target->pos;
+        p.x += RAND_LOGIC(512) - 256;
+        p.z += RAND_LOGIC(512) - 256;
+        fxRicochet(tinfo.target->room, p, true);
+    }
+
     void updateLocation()
     {
         Room* oldRoom = room;
@@ -726,7 +757,68 @@ struct Enemy : ItemObj
 
 struct Doppelganger : Enemy
 {
-    Doppelganger(Room* room) : Enemy(room, LARA_MAX_HEALTH, 10, 0, 0) {}
+    enum { ANIM_FALL = 34 };
+
+    Doppelganger(Room* room) : Enemy(room, LARA_MAX_HEALTH, 341, 250, 0) {}
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        Lara* lara = getLara(pos);
+        if (lara)
+            lara->hit(damage * 10, point, 0);
+    }
+
+    virtual void update()
+    {
+        Lara* lara = getLara(pos);
+        if (!lara)
+            return;
+
+        if (!enable(false))
+            return;
+
+        if (!(flags & ITEM_FLAG_GRAVITY))
+        {
+            static const vec3i center = _vec3i(36864, 0, 61440);
+            pos.x = center.x * 2 - lara->pos.x;
+            pos.y = lara->pos.y;
+            pos.z = center.z * 2 - lara->pos.z;
+            angle = lara->angle;
+            angle.y -= ANGLE_180;
+
+            animIndex = lara->animIndex;
+            frameIndex = lara->frameIndex;
+
+            int32 laraH = lara->pos.y - lara->roomFloor;
+            int32 selfFloor = room->getSector(pos.x, pos.z)->getFloor(pos.x, pos.y, pos.z);
+            int32 selfH = selfFloor - pos.y;
+
+            if (lara->waterState == WATER_STATE_ABOVE && selfH > 1024 && laraH < 256)
+            {
+                animSet(ANIM_FALL, true);
+                flags |= ITEM_FLAG_GRAVITY;
+                vSpeed = 0;
+            }
+            else
+            {
+                updateRoom();
+                return;
+            }
+        }
+
+        vSpeed += GRAVITY;
+        pos.y += vSpeed;
+        animProcess();
+        updateRoom();
+
+        int32 floor = room->getSector(pos.x, pos.z)->getFloor(pos.x, pos.y, pos.z);
+        if (floor != WALL && pos.y >= floor - 128)
+        {
+            flags &= ~ITEM_FLAG_GRAVITY;
+            flags |= ITEM_FLAG_STATUS_INVISIBLE;
+            deactivate();
+        }
+    }
 };
 
 
@@ -1468,12 +1560,146 @@ struct Lion : Enemy
 
 struct Gorilla : Enemy
 {
+    enum {
+        HIT_MASK = 0x00FF00,
+
+        DIST_ATTACK = 430,
+        DIST_AGGRESSION = 2048,
+        DAMAGE = 15,
+
+        ANIM_DEATH = 7,
+
+        FLAG_ATTACK = 1,
+        FLAG_LEFT = 2,
+        FLAG_RIGHT = 4
+    };
+
+    enum {
+        STATE_NONE,
+        STATE_STOP,
+        STATE_UNUSED,
+        STATE_RUN,
+        STATE_ATTACK,
+        STATE_DEATH,
+        STATE_IDLE1,
+        STATE_IDLE2,
+        STATE_LEFT,
+        STATE_RIGHT,
+        STATE_JUMP,
+        STATE_CLIMB
+    };
+
     Gorilla(Room* room) : Enemy(room, 22, 341, 250, AGGRESSION_LVL_MAX) {}
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        Enemy::hit(damage, point, soundId);
+        extraE->_reserved |= FLAG_ATTACK;
+
+        if (health <= 0) {
+            animSet(level.models[type].animIndex + ANIM_DEATH + RAND_LOGIC(2), true);
+        }
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (nextState == state)
+            nextState = STATE_NONE;
+
+        if (tinfo.dist < DIST_AGGRESSION)
+            extraE->_reserved |= FLAG_ATTACK;
+
+        /* PC gorilla strafe: apply yaw when leaving LEFT/RIGHT poses. */
+        if (state == STATE_STOP)
+        {
+            if (extraE->_reserved & FLAG_LEFT)
+                angle.y += ANGLE_90;
+            if (extraE->_reserved & FLAG_RIGHT)
+                angle.y -= ANGLE_90;
+            extraE->_reserved &= ~(FLAG_LEFT | FLAG_RIGHT);
+        }
+        else if (state == STATE_LEFT && !(extraE->_reserved & FLAG_LEFT))
+        {
+            extraE->_reserved |= FLAG_LEFT;
+            angle.y -= ANGLE_90;
+        }
+        else if (state == STATE_RIGHT && !(extraE->_reserved & FLAG_RIGHT))
+        {
+            extraE->_reserved |= FLAG_RIGHT;
+            angle.y += ANGLE_90;
+        }
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if (nextState)
+                    return nextState;
+                if (tinfo.canAttack && tinfo.dist < DIST_ATTACK)
+                    return STATE_ATTACK;
+                if (!(extraE->_reserved & FLAG_ATTACK) &&
+                    (tinfo.zoneIndex == tinfo.zoneIndexTarget) && tinfo.front)
+                {
+                    int32 r = RAND_LOGIC(512);
+                    if (r < 120) return STATE_JUMP;
+                    if (r < 240) return STATE_IDLE1;
+                    if (r < 360) return STATE_IDLE2;
+                    if (r < 480) return STATE_RUN;
+                    return (r & 1) ? STATE_LEFT : STATE_RIGHT;
+                }
+                return STATE_RUN;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (!(extraE->_reserved & FLAG_ATTACK) && tinfo.front)
+                    return STATE_STOP;
+                if (tinfo.front && (hitMask & HIT_MASK)) {
+                    nextState = STATE_ATTACK;
+                    return STATE_STOP;
+                }
+                if (mood != MOOD_ESCAPE)
+                {
+                    int32 r = RAND_LOGIC(512);
+                    if (r < 160)
+                        nextState = STATE_JUMP;
+                    else if (r < 320)
+                        nextState = STATE_IDLE1;
+                    else if (r < 480)
+                        nextState = STATE_IDLE2;
+                    else
+                        break;
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_ATTACK:
+            {
+                if (!nextState && (hitMask & HIT_MASK)) {
+                    bite(DAMAGE, _vec3i(0, -19, 75), 15);
+                    nextState = STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_LEFT:
+            case STATE_RIGHT:
+                return STATE_STOP;
+        }
+
+        return goalState;
+    }
 
     virtual void initExtra()
     {
-        extraE->nav.stepHeight = 512;
+        extraE->nav.stepHeight = 1024;
         extraE->nav.dropHeight = -1024;
+        extraE->_reserved = 0;
     }
 };
 
@@ -1827,72 +2053,1070 @@ struct Raptor : Enemy
 };
 
 
+struct Human : Enemy
+{
+    enum {
+        STATE_NONE,
+        STATE_STOP,
+        STATE_WALK,
+        STATE_RUN,
+        STATE_AIM,
+        STATE_DEATH,
+        STATE_WAIT,
+        STATE_FIRE
+    };
+
+    int32 animDeath;
+
+    Human(Room* room, int32 hp, int32 deathAnim = -1) : Enemy(room, hp, 100, 0, AGGRESSION_LVL_MAX), animDeath(deathAnim) {}
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        Enemy::hit(damage, point, soundId);
+
+        if (health <= 0 && animDeath >= 0) {
+            animSet(level.models[type].animIndex + animDeath, true);
+        }
+    }
+
+    virtual void onDead() {}
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (nextState == state)
+            nextState = STATE_NONE;
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if (nextState)
+                    return nextState;
+                if (mood == MOOD_SLEEP)
+                    return (rand_logic() < 0x0147) ? STATE_WAIT : STATE_WALK;
+                if (mood == MOOD_ESCAPE)
+                    return STATE_RUN;
+                return STATE_WALK;
+            }
+
+            case STATE_WAIT:
+            {
+                if (mood != MOOD_SLEEP)
+                    return STATE_STOP;
+                if (rand_logic() < 0x0147) {
+                    nextState = STATE_WALK;
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_WALK:
+            {
+                extraE->maxTurn = ENEMY_TURN_2;
+                if (mood == MOOD_SLEEP && rand_logic() < 0x0147)
+                    nextState = STATE_WAIT;
+                else if (mood == MOOD_ESCAPE)
+                    nextState = STATE_RUN;
+                else if (targetIsVisible(HUMAN_DIST_SHOT))
+                    nextState = STATE_AIM;
+                else if (!tinfo.front || tinfo.dist > HUMAN_DIST_WALK)
+                    nextState = STATE_RUN;
+                else
+                    break;
+                return STATE_STOP;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (mood == MOOD_SLEEP && rand_logic() < 0x0147)
+                    nextState = STATE_WAIT;
+                else if (targetIsVisible(HUMAN_DIST_SHOT))
+                    nextState = STATE_AIM;
+                else if (tinfo.front && tinfo.dist < HUMAN_DIST_WALK)
+                    nextState = STATE_WALK;
+                else
+                    break;
+                return STATE_STOP;
+            }
+
+            case STATE_AIM:
+            {
+                if (nextState)
+                    return nextState;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    return STATE_FIRE;
+                return STATE_STOP;
+            }
+
+            case STATE_FIRE:
+            {
+                if (!nextState) {
+                    humanShot(50);
+                    nextState = STATE_AIM;
+                }
+                if (mood == MOOD_ESCAPE || !tinfo.target || tinfo.target->health <= 0)
+                    nextState = STATE_STOP;
+                break;
+            }
+        }
+
+        return goalState;
+    }
+};
+
+
 struct Mutant : Enemy
 {
-    Mutant(Room* room) : Enemy(room, 50, 341, 150, AGGRESSION_LVL_MAX) {}
+    enum {
+        HIT_MASK = 0x0678,
+
+        DIST_ATTACK_1 = 512,
+        DIST_ATTACK_2 = 1536,
+        DIST_ATTACK_3 = 512,
+        DIST_STALK = (4096 + 512),
+
+        FLAG_BULLET_1 = 2,
+        FLAG_BULLET_2 = 4,
+
+        ANIM_DEATH = 4
+    };
+
+    enum {
+        STATE_NONE,
+        STATE_STOP,
+        STATE_WALK,
+        STATE_RUN,
+        STATE_ATTACK_1,
+        STATE_DEATH,
+        STATE_LOOKING,
+        STATE_ATTACK_2,
+        STATE_ATTACK_3,
+        STATE_AIM_1,
+        STATE_AIM_2,
+        STATE_FIRE,
+        STATE_IDLE
+    };
+
+    Mutant(Room* room) : Enemy(room, 50, 341, 250, AGGRESSION_LVL_MAX) {}
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        Enemy::hit(damage, point, 0);
+
+        if (health <= 0) {
+            animSet(level.models[type].animIndex + ANIM_DEATH + RAND_LOGIC(2), true);
+        }
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (nextState == state)
+            nextState = STATE_NONE;
+
+        if (type != ITEM_MUTANT_3)
+        {
+            if (extraE->_reserved & (FLAG_BULLET_1 | FLAG_BULLET_2))
+            {
+                if (tinfo.angle > ANGLE(45))
+                    extraE->_reserved &= ~(FLAG_BULLET_1 | FLAG_BULLET_2);
+            }
+            else if (tinfo.angle < ANGLE(45) && state != STATE_FIRE &&
+                     (tinfo.dist > HUMAN_DIST_SHOT || !checkZone()) &&
+                     targetIsVisible(MAX_SHOT_DIST))
+            {
+                extraE->_reserved |= (rand_logic() & 1) ? FLAG_BULLET_1 : FLAG_BULLET_2;
+            }
+        }
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if ((tinfo.canAttack && tinfo.dist < DIST_ATTACK_3) || (hitMask & HIT_MASK))
+                    return STATE_ATTACK_3;
+                if (tinfo.canAttack && tinfo.dist < DIST_ATTACK_1)
+                    return STATE_ATTACK_1;
+                if (extraE->_reserved & FLAG_BULLET_1)
+                    return STATE_AIM_1;
+                if (extraE->_reserved & FLAG_BULLET_2)
+                    return STATE_AIM_2;
+                if (mood == MOOD_SLEEP || (mood == MOOD_STALK && tinfo.dist < DIST_STALK))
+                    return STATE_LOOKING;
+                return STATE_RUN;
+            }
+
+            case STATE_WALK:
+            {
+                extraE->maxTurn = ENEMY_TURN_2;
+                if (extraE->_reserved)
+                    return STATE_STOP;
+                if (mood == MOOD_ATTACK || mood == MOOD_ESCAPE)
+                    return STATE_STOP;
+                if (mood == MOOD_SLEEP || (mood == MOOD_STALK && !checkZone())) {
+                    if (rand_logic() < 50)
+                        return STATE_LOOKING;
+                } else if (mood == MOOD_STALK && tinfo.dist > DIST_STALK) {
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (hitMask & HIT_MASK)
+                    return STATE_STOP;
+                if (tinfo.canAttack && tinfo.dist < DIST_ATTACK_1)
+                    return STATE_STOP;
+                if (tinfo.front && tinfo.dist < DIST_ATTACK_2)
+                    return STATE_ATTACK_2;
+                if (extraE->_reserved & (FLAG_BULLET_1 | FLAG_BULLET_2))
+                    return STATE_STOP;
+                if (mood == MOOD_SLEEP || (mood == MOOD_STALK && tinfo.dist < DIST_STALK))
+                    return STATE_STOP;
+                break;
+            }
+
+            case STATE_LOOKING:
+            {
+                if (extraE->_reserved)
+                    return STATE_STOP;
+                if (mood == MOOD_SLEEP) {
+                    if (rand_logic() < 256)
+                        return STATE_WALK;
+                } else if (mood == MOOD_STALK) {
+                    if (tinfo.dist < DIST_STALK) {
+                        if (checkZone() && rand_logic() < 256)
+                            return STATE_WALK;
+                    } else {
+                        return STATE_STOP;
+                    }
+                } else {
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_ATTACK_1:
+            case STATE_ATTACK_2:
+            case STATE_ATTACK_3:
+            {
+                if (!nextState && (hitMask & HIT_MASK)) {
+                    int32 damage = (state == STATE_ATTACK_1) ? 150 :
+                                   (state == STATE_ATTACK_2) ? 100 : 200;
+                    bite(damage, _vec3i(-27, 98, 0), 10);
+                    nextState = STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_AIM_1:
+                return (extraE->_reserved & FLAG_BULLET_1) ? STATE_FIRE : STATE_STOP;
+            case STATE_AIM_2:
+                return (extraE->_reserved & FLAG_BULLET_2) ? STATE_FIRE : STATE_STOP;
+
+            case STATE_FIRE:
+            {
+                humanShot(100);
+                extraE->_reserved &= ~(FLAG_BULLET_1 | FLAG_BULLET_2);
+                return STATE_STOP;
+            }
+
+            case STATE_IDLE:
+                return STATE_STOP;
+        }
+
+        return goalState;
+    }
+
+    virtual void initExtra()
+    {
+        extraE->_reserved = 0;
+        extraE->nav.stepHeight = 256;
+        extraE->nav.dropHeight = -256;
+    }
 };
 
 
 struct Centaur : Enemy
 {
+    enum {
+        HIT_MASK = 0x030199,
+        DIST_RUN = (1024 + 512),
+        DAMAGE_SHOT = 200,
+        DAMAGE_BITE = 200,
+        ANIM_DEATH = 8
+    };
+
+    enum {
+        STATE_NONE,
+        STATE_STOP,
+        STATE_FIRE,
+        STATE_RUN,
+        STATE_AIM,
+        STATE_DEATH,
+        STATE_IDLE
+    };
+
     Centaur(Room* room) : Enemy(room, 120, 341, 400, AGGRESSION_LVL_MAX) {}
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        Enemy::hit(damage, point, soundId);
+
+        if (health <= 0) {
+            animSet(level.models[type].animIndex + ANIM_DEATH, true);
+        }
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (nextState == state)
+            nextState = STATE_NONE;
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if (nextState)
+                    return nextState;
+                if (tinfo.canAttack && tinfo.dist < DIST_RUN)
+                    return STATE_RUN;
+                if (targetIsVisible(MAX_SHOT_DIST))
+                    return STATE_AIM;
+                return STATE_RUN;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (tinfo.canAttack && tinfo.dist < DIST_RUN) {
+                    nextState = STATE_IDLE;
+                    return STATE_STOP;
+                }
+                if (targetIsVisible(MAX_SHOT_DIST)) {
+                    nextState = STATE_AIM;
+                    return STATE_STOP;
+                }
+                if (rand_logic() < 96) {
+                    nextState = STATE_IDLE;
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_AIM:
+            {
+                if (nextState)
+                    return nextState;
+                if (targetIsVisible(MAX_SHOT_DIST))
+                    return STATE_FIRE;
+                return STATE_STOP;
+            }
+
+            case STATE_FIRE:
+            {
+                if (!nextState) {
+                    humanShot(DAMAGE_SHOT);
+                    nextState = STATE_AIM;
+                }
+                break;
+            }
+
+            case STATE_IDLE:
+            {
+                if (!nextState && (hitMask & HIT_MASK)) {
+                    bite(DAMAGE_BITE, _vec3i(50, 30, 0), 5);
+                    nextState = STATE_STOP;
+                }
+                break;
+            }
+        }
+
+        return goalState;
+    }
+
+    virtual void initExtra()
+    {
+        extraE->nav.stepHeight = 256;
+        extraE->nav.dropHeight = -256;
+    }
 };
 
 
 struct Mummy : Enemy
 {
-    Mummy(Room* room) : Enemy(room, 18, 10, 0, AGGRESSION_LVL_MAX) {}
-};
+    enum {
+        STATE_NONE,
+        STATE_IDLE,
+        STATE_FALL
+    };
 
+    Mummy(Room* room) : Enemy(room, 18, 341, 250, AGGRESSION_LVL_MAX) {}
 
-struct Larson : Enemy
-{
-    Larson(Room* room) : Enemy(room, 50, 102, 0, AGGRESSION_LVL_MAX) {}
-};
-
-
-struct Pierre : Enemy
-{
-    Pierre(Room* room) : Enemy(room, 70, 102, 0, AGGRESSION_LVL_MAX) {}
-};
-
-
-struct Skater : Enemy
-{
-    Skater(Room* room) : Enemy(room, 125, 204, 0, AGGRESSION_LVL_MAX) {}
-
-    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    virtual int32 updateState()
     {
-        Enemy::hit(damage, point, SND_HIT_SKATER);
+        if (state == STATE_IDLE && (health <= 0 || (hitMask && tinfo.target)))
+            return STATE_FALL;
+        return goalState;
+    }
+
+    virtual void initExtra()
+    {
+        extraE->nav.stepHeight = 256;
+        extraE->nav.dropHeight = -256;
     }
 };
 
 
-struct Cowboy : Enemy
+struct Larson : Human
 {
-    Cowboy(Room* room) : Enemy(room, 150, 102, 0, AGGRESSION_LVL_MAX) {}
+    enum { DAMAGE = 50 };
+
+    Larson(Room* room) : Human(room, 50, 15) {}
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (nextState == state)
+            nextState = STATE_NONE;
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if (nextState)
+                    return nextState;
+                if (mood == MOOD_SLEEP)
+                    return (rand_logic() < 0x0147) ? STATE_WAIT : STATE_WALK;
+                if (mood == MOOD_ESCAPE)
+                    return STATE_RUN;
+                return STATE_WALK;
+            }
+
+            case STATE_WAIT:
+            {
+                if (mood != MOOD_SLEEP)
+                    return STATE_STOP;
+                if (rand_logic() < 0x0147) {
+                    nextState = STATE_WALK;
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_WALK:
+            {
+                extraE->maxTurn = ENEMY_TURN_2;
+                if (mood == MOOD_SLEEP && rand_logic() < 0x0147)
+                    nextState = STATE_WAIT;
+                else if (mood == MOOD_ESCAPE)
+                    nextState = STATE_RUN;
+                else if (targetIsVisible(HUMAN_DIST_SHOT))
+                    nextState = STATE_AIM;
+                else if (!tinfo.front || tinfo.dist > HUMAN_DIST_WALK)
+                    nextState = STATE_RUN;
+                else
+                    break;
+                return STATE_STOP;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (mood == MOOD_SLEEP && rand_logic() < 0x0147)
+                    nextState = STATE_WAIT;
+                else if (targetIsVisible(HUMAN_DIST_SHOT))
+                    nextState = STATE_AIM;
+                else if (tinfo.front && tinfo.dist < HUMAN_DIST_WALK)
+                    nextState = STATE_WALK;
+                else
+                    break;
+                return STATE_STOP;
+            }
+
+            case STATE_AIM:
+            {
+                if (nextState)
+                    return nextState;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    return STATE_FIRE;
+                return STATE_STOP;
+            }
+
+            case STATE_FIRE:
+            {
+                if (!nextState) {
+                    humanShot(DAMAGE);
+                    nextState = STATE_AIM;
+                }
+                if (mood == MOOD_ESCAPE || !tinfo.target || tinfo.target->health <= 0)
+                    nextState = STATE_STOP;
+                break;
+            }
+        }
+
+        return goalState;
+    }
 };
 
 
-struct MrT : Enemy
+struct Pierre : Human
 {
-    MrT(Room* room) : Enemy(room, 200, 102, 0, AGGRESSION_LVL_MAX) {}
+    enum {
+        MIN_HEALTH = 40,
+        DAMAGE = 25
+    };
+
+    Pierre(Room* room) : Human(room, 70, 12) {}
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        if (!(flags & ITEM_FLAG_ONCE) && health <= MIN_HEALTH) {
+            health = MIN_HEALTH;
+            timer++;
+            return;
+        }
+
+        Human::hit(damage, point, soundId);
+    }
+
+    virtual void onDead()
+    {
+        ItemObj* item;
+        item = ItemObj::add(ITEM_MAGNUMS, room, pos, 0);
+        if (item) item->activate();
+        item = ItemObj::add(ITEM_SCION_PICKUP_DROP, room, pos, 0);
+        if (item) item->activate();
+        item = ItemObj::add(ITEM_KEY_ITEM_1, room, pos, 0);
+        if (item) item->activate();
+    }
+
+    virtual void update()
+    {
+        if (ROOM_FLAG_WATER(room->info->flags))
+            timer = 12;
+
+        if (timer > 0)
+        {
+            timer--;
+            if (timer == 0) {
+                flags |= ITEM_FLAG_STATUS_INVISIBLE;
+                deactivate();
+                return;
+            }
+        }
+
+        Enemy::update();
+    }
+
+    virtual int32 updateState()
+    {
+        if (timer > 0)
+            return goalState;
+
+        return Human::updateState();
+    }
 };
 
 
-struct Natla : Enemy
+struct Skater : Human
 {
-    Natla(Room* room) : Enemy(room, 400, 204, 0, AGGRESSION_LVL_MAX) {}
+    enum {
+        DIST_MIN = (1024 + 512),
+        DIST_MAX = (1024 * 6),
+        DAMAGE_STAND = 50,
+        DAMAGE_MOVE = 40,
+
+        STATE_STOP = 0,
+        STATE_STAND_FIRE = 1,
+        STATE_MOVE = 2,
+        STATE_STEP = 3,
+        STATE_MOVE_FIRE = 4,
+        STATE_DEATH = 5
+    };
+
+    Skater(Room* room) : Human(room, 125, 13) {}
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        bool wasStrong = health >= 120;
+        Human::hit(damage, point, SND_HIT_SKATER);
+        if (wasStrong && health < 120) {
+            sndPlayTrack(56);
+        }
+    }
+
+    virtual void onDead()
+    {
+        ItemObj* item = ItemObj::add(ITEM_UZIS, room, pos, 0);
+        if (item) item->activate();
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                extraE->_reserved = 0;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    return STATE_STAND_FIRE;
+                return STATE_MOVE;
+            }
+
+            case STATE_MOVE:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                extraE->_reserved = 0;
+                if (rand_logic() < 512)
+                    return STATE_STEP;
+                if (targetIsVisible(HUMAN_DIST_SHOT)) {
+                    if (mood != MOOD_ESCAPE && tinfo.dist > DIST_MIN && tinfo.dist < DIST_MAX)
+                        return STATE_STOP;
+                    return STATE_MOVE_FIRE;
+                }
+                break;
+            }
+
+            case STATE_STEP:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (rand_logic() < 1024)
+                    return STATE_MOVE;
+                break;
+            }
+
+            case STATE_STAND_FIRE:
+            case STATE_MOVE_FIRE:
+            {
+                if (!extraE->_reserved && targetIsVisible(HUMAN_DIST_SHOT)) {
+                    int32 damage = (state == STATE_STAND_FIRE) ? DAMAGE_STAND : DAMAGE_MOVE;
+                    humanShot(damage);
+                    extraE->_reserved = 1;
+                }
+                if (mood == MOOD_ESCAPE || tinfo.dist < 1024)
+                    return STATE_MOVE;
+                break;
+            }
+        }
+
+        return goalState;
+    }
+};
+
+
+struct Cowboy : Human
+{
+    enum {
+        DIST_WALK = (3 * 1024),
+        DAMAGE = 70
+    };
+
+    Cowboy(Room* room) : Human(room, 150, 7) {}
+
+    virtual void onDead()
+    {
+        ItemObj* item = ItemObj::add(ITEM_MAGNUMS, room, pos, 0);
+        if (item) item->activate();
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (nextState == state)
+            nextState = STATE_NONE;
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if (nextState)
+                    return nextState;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    return STATE_AIM;
+                if (mood == MOOD_SLEEP)
+                    return STATE_WALK;
+                return STATE_RUN;
+            }
+
+            case STATE_WALK:
+            {
+                extraE->maxTurn = ENEMY_TURN_2;
+                if (mood == MOOD_ESCAPE || !tinfo.front)
+                    nextState = STATE_RUN;
+                else if (targetIsVisible(HUMAN_DIST_SHOT))
+                    nextState = STATE_AIM;
+                else if (tinfo.dist > DIST_WALK)
+                    nextState = STATE_RUN;
+                else
+                    break;
+                return STATE_STOP;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (mood == MOOD_ESCAPE || !tinfo.front)
+                    break;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    nextState = STATE_AIM;
+                else if (tinfo.dist < DIST_WALK && tinfo.front)
+                    nextState = STATE_WALK;
+                else
+                    break;
+                return STATE_STOP;
+            }
+
+            case STATE_AIM:
+            {
+                extraE->_reserved = 7;
+                if (nextState)
+                    return STATE_STOP;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    return STATE_WAIT;
+                return STATE_STOP;
+            }
+
+            case STATE_WAIT:
+            {
+                if (frameIndex != extraE->_reserved && (frameIndex == 0 || frameIndex == 4)) {
+                    humanShot(DAMAGE);
+                    extraE->_reserved = frameIndex;
+                }
+                if (mood == MOOD_ESCAPE)
+                    nextState = STATE_RUN;
+                break;
+            }
+        }
+
+        return goalState;
+    }
+};
+
+
+struct MrT : Human
+{
+    enum {
+        DIST_WALK = (4 * 1024),
+        DAMAGE = 150
+    };
+
+    MrT(Room* room) : Human(room, 200, 14)
+    {
+        state = STATE_RUN;
+    }
+
+    virtual void onDead()
+    {
+        ItemObj* item = ItemObj::add(ITEM_SHOTGUN, room, pos, 0);
+        if (item) item->activate();
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (nextState == state)
+            nextState = STATE_NONE;
+
+        switch (state)
+        {
+            case STATE_STOP:
+            {
+                if (nextState)
+                    return nextState;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    return STATE_AIM;
+                if (mood == MOOD_SLEEP)
+                    return STATE_WALK;
+                return STATE_RUN;
+            }
+
+            case STATE_WALK:
+            {
+                extraE->maxTurn = ENEMY_TURN_2;
+                if (mood == MOOD_ESCAPE || !tinfo.front)
+                    nextState = STATE_RUN;
+                else if (targetIsVisible(HUMAN_DIST_SHOT))
+                    nextState = STATE_AIM;
+                else if (tinfo.dist > DIST_WALK)
+                    nextState = STATE_RUN;
+                else
+                    break;
+                return STATE_STOP;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (mood == MOOD_ESCAPE || !tinfo.front)
+                    break;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    nextState = STATE_AIM;
+                else if (tinfo.dist < DIST_WALK && tinfo.front)
+                    nextState = STATE_WALK;
+                else
+                    break;
+                return STATE_STOP;
+            }
+
+            case STATE_AIM:
+            {
+                extraE->_reserved = 0;
+                if (nextState)
+                    return STATE_STOP;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    return STATE_WAIT;
+                return STATE_STOP;
+            }
+
+            case STATE_WAIT:
+            {
+                if (!extraE->_reserved) {
+                    humanShot(DAMAGE);
+                    extraE->_reserved = 1;
+                }
+                if (mood == MOOD_ESCAPE)
+                    nextState = STATE_RUN;
+                break;
+            }
+        }
+
+        return goalState;
+    }
+};
+
+
+struct Natla : Human
+{
+    enum {
+        DAMAGE = 100,
+        ANIM_DEATH = 10
+    };
+
+    enum {
+        STATE_FLY = 8,
+        STATE_FAINT = 9,
+        STATE_FALL = 10,
+        STATE_STAND = 11
+    };
+
+    Natla(Room* room) : Human(room, 400, -1) {}
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        Enemy::hit(damage, point, soundId);
+
+        if (health <= 0) {
+            animSet(level.models[type].animIndex + ANIM_DEATH, true);
+        }
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (nextState == state)
+            nextState = STATE_NONE;
+
+        switch (state)
+        {
+            case STATE_STOP:
+            case STATE_STAND:
+            {
+                if (nextState)
+                    return nextState;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    return STATE_AIM;
+                return STATE_RUN;
+            }
+
+            case STATE_RUN:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (targetIsVisible(HUMAN_DIST_SHOT)) {
+                    nextState = STATE_AIM;
+                    return STATE_STOP;
+                }
+                break;
+            }
+
+            case STATE_AIM:
+            {
+                if (nextState)
+                    return nextState;
+                if (targetIsVisible(HUMAN_DIST_SHOT))
+                    return STATE_FIRE;
+                return STATE_STOP;
+            }
+
+            case STATE_FIRE:
+            {
+                if (!nextState) {
+                    humanShot(DAMAGE);
+                    nextState = STATE_AIM;
+                }
+                break;
+            }
+        }
+
+        return goalState;
+    }
 };
 
 
 struct Adam : Enemy
 {
-    Adam(Room* room) : Enemy(room, 500, 341, 0, AGGRESSION_LVL_MAX) {}
+    enum {
+        HIT_MASK_HAND  = 0x3FF8000,
+        HIT_MASK_HANDS = 0x3FFFFF0,
+
+        MIN_ANGLE = ANGLE(10),
+        MAX_ANGLE = ANGLE(45),
+        DIST_ATTACK = 2600,
+        DIST_FATAL = 2250,
+        DAMAGE_WALK = 5,
+        DAMAGE = 500,
+        DAMAGE_FATAL = 1000,
+        ANIM_DEATH = 13
+    };
+
+    enum {
+        STATE_NONE,
+        STATE_STOP,
+        STATE_TURN_LEFT,
+        STATE_TURN_RIGHT,
+        STATE_ATTACK_1,
+        STATE_ATTACK_2,
+        STATE_ATTACK_3,
+        STATE_WALK,
+        STATE_BORN,
+        STATE_FALL,
+        STATE_FATAL
+    };
+
+    Adam(Room* room) : Enemy(room, 500, 341, 375, AGGRESSION_LVL_MAX) {}
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
         Enemy::hit(damage, point, SND_HIT_ADAM);
+
+        if (health <= 0) {
+            animSet(level.models[type].animIndex + ANIM_DEATH, true);
+        }
+    }
+
+    virtual int32 updateState()
+    {
+        if (health <= 0)
+            return goalState;
+
+        if (!tinfo.target || tinfo.target->health <= 0)
+            return STATE_STOP;
+
+        if (hitMask)
+            tinfo.target->hit(DAMAGE_WALK, _vec3i(0, 0, 0), 0);
+
+        switch (state)
+        {
+            case STATE_FALL:
+                return STATE_STOP;
+
+            case STATE_STOP:
+            {
+                extraE->_reserved = 0;
+                if (tinfo.angle > MAX_ANGLE)
+                    return STATE_TURN_RIGHT;
+                if (tinfo.angle < -MAX_ANGLE)
+                    return STATE_TURN_LEFT;
+                if (tinfo.dist < DIST_ATTACK) {
+                    if (tinfo.target->health <= DAMAGE) {
+                        if (tinfo.dist < DIST_FATAL)
+                            return STATE_ATTACK_3;
+                    } else {
+                        return (rand_logic() & 1) ? STATE_ATTACK_1 : STATE_ATTACK_2;
+                    }
+                }
+                return STATE_WALK;
+            }
+
+            case STATE_WALK:
+            {
+                extraE->maxTurn = ENEMY_TURN_2;
+                if (tinfo.dist < DIST_ATTACK ||
+                    tinfo.angle > MAX_ANGLE ||
+                    tinfo.angle < -MAX_ANGLE)
+                    return STATE_STOP;
+                break;
+            }
+
+            case STATE_TURN_RIGHT:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (tinfo.angle < MAX_ANGLE)
+                    return STATE_STOP;
+                break;
+            }
+
+            case STATE_TURN_LEFT:
+            {
+                extraE->maxTurn = ENEMY_TURN_5;
+                if (tinfo.angle > -MAX_ANGLE)
+                    return STATE_STOP;
+                break;
+            }
+
+            case STATE_ATTACK_1:
+            case STATE_ATTACK_2:
+            {
+                if (!extraE->_reserved &&
+                    ((state == STATE_ATTACK_1 && (hitMask & HIT_MASK_HAND)) ||
+                     (state == STATE_ATTACK_2 && (hitMask & HIT_MASK_HANDS))))
+                {
+                    tinfo.target->hit(DAMAGE, _vec3i(0, 0, 0), 0);
+                    extraE->_reserved = 1;
+                }
+                break;
+            }
+
+            case STATE_ATTACK_3:
+            {
+                if ((hitMask & HIT_MASK_HAND) && tinfo.target->state != Lara::STATE_HANG) {
+                    tinfo.target->hit(DAMAGE_FATAL, _vec3i(0, 0, 0), 0);
+                    return STATE_FATAL;
+                }
+                break;
+            }
+        }
+
+        return goalState;
+    }
+
+    virtual void initExtra()
+    {
+        extraE->_reserved = 0;
+        extraE->nav.stepHeight = 256;
+        extraE->nav.dropHeight = -256;
     }
 };
 

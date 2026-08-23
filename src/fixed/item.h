@@ -1588,7 +1588,7 @@ ItemObj* ItemObj::init(Room* room)
         // INIT_ITEM( PUZZLE_DONE_4         , ??? );
         INIT_ITEM( LEADBAR               , Pickup );
         // INIT_ITEM( INV_LEADBAR           , ??? );
-        // INIT_ITEM( MIDAS_HAND            , ??? );
+        INIT_ITEM( MIDAS_HAND            , MidasHand );
         INIT_ITEM( KEY_ITEM_1            , Pickup );
         INIT_ITEM( KEY_ITEM_2            , Pickup );
         INIT_ITEM( KEY_ITEM_3            , Pickup );
