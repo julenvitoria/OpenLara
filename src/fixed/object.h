@@ -1388,7 +1388,7 @@ void sectorUpdateFloor(Room* room, const vec3i &pos, int32 offset)
         sector->floor = sector->ceiling + (offset >> 8); 
     } else {
         sector->floor += (offset >> 8);
-        if (sector->floor == sector->ceiling) {
+        if (sector->floor == sector->ceiling && sector->roomAbove == NO_ROOM) { // open above, Lara can climb on it
             sector->floor = NO_FLOOR;
         }
     }
