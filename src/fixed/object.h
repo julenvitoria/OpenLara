@@ -1604,6 +1604,181 @@ struct TrapCeiling : Object
     }
 };
 
+struct TrapSlam : Object
+{
+    enum {
+        STATE_OPEN,
+        STATE_SLAM
+    };
+
+    TrapSlam(Room* room) : Object(room) {}
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        if ((flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_ACTIVE)
+        {
+            collideDefault(lara, cinfo);
+            return;
+        }
+
+        if ((state != STATE_SLAM) || (mood != 0)) // mood is set after the bite
+            return;
+
+        if (!updateHitMask(lara, cinfo))
+            return;
+
+        mood = 1;
+        lara->hit(400, pos, 0);
+
+        for (int32 i = 0; i < 6; i++)
+        {
+            vec3i offsetPos = _vec3i((rand_logic() - 0x4000) >> 7, -256 - (rand_logic() >> 6), (rand_logic() - 0x4000) >> 7);
+            lara->fxBlood(lara->pos + offsetPos, lara->angle.y, 10);
+        }
+    }
+
+    virtual void update()
+    {
+        goalState = isActive() ? STATE_SLAM : STATE_OPEN;
+
+        if (frameIndex - level.anims[animIndex].frameBegin >= 20) {
+            mood = 0;
+        }
+
+        animProcess();
+    }
+};
+
+// flame on Lara
+struct Flame : SpriteEffect
+{
+    // state: joint of Lara
+    Flame(Room* room) : SpriteEffect(room)
+    {
+        state = 0;
+    }
+
+    virtual void update()
+    {
+        Lara* lara = getLara(pos);
+
+        pos = lara->pos + lara->getJoint(state, _vec3i(0, (state == 0) ? -100 : 0, 0));
+
+        if (room != lara->room)
+        {
+            room->remove(this);
+            lara->room->add(this);
+        }
+
+        int32 waterLevel = lara->getWaterLevel();
+        if ((waterLevel != WALL) && (pos.y >= waterLevel))
+        {
+            remove();
+            return;
+        }
+
+        if (++frameIndex >= -level.models[type].count) {
+            frameIndex = 0;
+        }
+
+        soundPlay(SND_FLAME, &pos);
+
+        lara->hit(7, pos, 0);
+    }
+
+    static void add(Lara* lara, int32 joint)
+    {
+        if (level.models[ITEM_FLAME].count >= 0) // no sprites in this level
+            return;
+
+        ItemObj* flame = ItemObj::add(ITEM_FLAME, lara->room, lara->pos, 0);
+
+        if (!flame)
+            return;
+
+        flame->state = joint;
+        flame->frameIndex = rand_draw() * -level.models[ITEM_FLAME].count >> 15;
+    }
+};
+
+struct FlameEmitter : Object
+{
+    // state: burning, hSpeed: frames without damage after setting fire to Lara
+    FlameEmitter(Room* room) : Object(room)
+    {
+        state = 0;
+        frameIndex = 0;
+        hSpeed = 0;
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo) {}
+
+    virtual void update()
+    {
+        state = isActive(); // stays in the list, it can be off just for a while
+
+        if (!state)
+            return;
+
+        if (++frameIndex >= -level.models[ITEM_FLAME].count) {
+            frameIndex = 0;
+        }
+
+        soundPlay(SND_FLAME, &pos);
+
+        if (hSpeed)
+        {
+            hSpeed--;
+            return;
+        }
+
+        Lara* lara = getLara(pos);
+
+        if (lara->health <= 0)
+            return;
+
+        // distance to the body of Lara
+        const AABBs &box = lara->getBoundingBox(false);
+        vec3i d = lara->pos - pos;
+        d.y = X_CLAMP(0, d.y + box.minY, d.y + box.maxY);
+
+        if (abs(d.x) > 600 || abs(d.y) > 600 || abs(d.z) > 600)
+            return;
+
+        int32 dist = X_SQR(d.x) + X_SQR(d.y) + X_SQR(d.z);
+
+        if (dist > X_SQR(600))
+            return;
+
+        lara->hit(3, pos, 0);
+
+        if (dist < X_SQR(300))
+        {
+            hSpeed = 100;
+            Flame::add(lara, 0);
+        }
+    }
+
+    virtual void draw()
+    {
+        if (!state)
+            return;
+
+        if (level.models[ITEM_FLAME].count >= 0)
+            return;
+
+        renderSprite(pos.x, pos.y, pos.z, 0, level.models[ITEM_FLAME].start + frameIndex);
+    }
+};
+
+// Lara falls in the lava
+void burnLara(Lara* lara)
+{
+    for (int32 i = 0; i < 10; i++) {
+        Flame::add(lara, rand_draw() * JOINT_MAX >> 15);
+    }
+}
+
 struct TrapSword : Object
 {
     // state, nextState: speed to the target along x and z

@@ -2945,6 +2945,7 @@ void calcLightingStatic(int32 intensity);
 void checkTrigger(const FloorData* fd, ItemObj* lara);
 void flipRooms();
 void setLevelEffect(EffectType effect);
+void burnLara(Lara* lara);
 void updateLevelEffect();
 void shakeFloor(const vec3i &pos);
 void checkHeavyTriggers(const vec3i &pos, Room* room);

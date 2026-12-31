@@ -1511,7 +1511,7 @@ ItemObj* ItemObj::init(Room* room)
         INIT_ITEM( DART                  , Dart );
         INIT_ITEM( TRAP_DART_EMITTER     , TrapDartEmitter );
         // INIT_ITEM( DRAWBRIDGE            , ??? );
-        // INIT_ITEM( TRAP_SLAM             , ??? );
+        INIT_ITEM( TRAP_SLAM             , TrapSlam );
         INIT_ITEM( TRAP_SWORD            , TrapSword );
         INIT_ITEM( HAMMER_HANDLE         , Hammer );
         // INIT_ITEM( HAMMER_BLOCK          , ??? );
@@ -1647,8 +1647,8 @@ ItemObj* ItemObj::init(Room* room)
         // INIT_ITEM( UNUSED_16             , ??? );
         // INIT_ITEM( LAVA_PARTICLE         , ??? );
         INIT_ITEM( LAVA_EMITTER          , LavaEmitter );
-        // INIT_ITEM( FLAME                 , ??? );
-        // INIT_ITEM( FLAME_EMITTER         , ??? );
+        INIT_ITEM( FLAME                 , Flame );
+        INIT_ITEM( FLAME_EMITTER         , FlameEmitter );
         // INIT_ITEM( TRAP_LAVA             , ??? );
         // INIT_ITEM( MUTANT_EGG_BIG        , ??? );
         // INIT_ITEM( BOAT                  , ??? );
