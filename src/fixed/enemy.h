@@ -1714,6 +1714,8 @@ struct Rat : Enemy
         DAMAGE = 20,
 
         ANIM_DEATH_LAND = 8,
+        SWIM_SPEED = 32,
+
         ANIM_DEATH_WATER = 2
     };
 
@@ -1745,6 +1747,56 @@ struct Rat : Enemy
             int32 deathAnim = (type == ITEM_RAT_WATER) ? ANIM_DEATH_WATER : ANIM_DEATH_LAND;
             animSet(level.models[type].animIndex + deathAnim, true);
         }
+    }
+
+    // same rat, land and water models are replaced on the go like in the original game
+    void setModel(ItemType newType)
+    {
+        if (level.models[newType].count <= 0)
+            return;
+
+        type = newType;
+        animSet(level.models[type].animIndex, true);
+        goalState = state;
+        nextState = 0;
+
+        if (health <= 0) { // already dead
+            animSet(level.models[type].animIndex + ((type == ITEM_RAT_WATER) ? ANIM_DEATH_WATER : ANIM_DEATH_LAND), true);
+            goalState = state;
+        }
+    }
+
+    virtual void update()
+    {
+        int32 waterLevel = getWaterLevel();
+
+        if (extraE)
+        {
+            if ((type == ITEM_RAT_WATER) && (waterLevel == WALL)) {
+                setModel(ITEM_RAT_LAND);
+            } else if ((type == ITEM_RAT_LAND) && (waterLevel != WALL) && (pos.y > waterLevel)) {
+                setModel(ITEM_RAT_WATER);
+            }
+        }
+
+        if ((type != ITEM_RAT_WATER) || (waterLevel == WALL))
+        {
+            Enemy::update();
+            return;
+        }
+
+        // navigate along the bottom, but stay on the water surface
+        int32 y = pos.y;
+        pos.y = room->getSector(pos.x, pos.z)->getFloor(pos.x, pos.y, pos.z);
+
+        Enemy::update();
+
+        waterLevel = getWaterLevel();
+        if (waterLevel == WALL) {
+            waterLevel = pos.y;
+        }
+        pos.y = y + X_CLAMP(waterLevel - y, -SWIM_SPEED, SWIM_SPEED);
+        updateRoom();
     }
 
     virtual int32 updateState()
