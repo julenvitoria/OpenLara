@@ -3875,13 +3875,11 @@ struct Lara : ItemObj
     {
         vec3i oldPos = pos;
 
-        if (extraL->camera.mode == CAMERA_MODE_CUTSCENE)
-        {
-            extraL->camera.update();
-            return;
-        }
-
         updateInput();
+
+        if (extraL->camera.mode == CAMERA_MODE_CUTSCENE) {
+            input = 0;
+        }
 
         if ((input & (IN_JUMP | IN_WEAPON)) == (IN_JUMP | IN_WEAPON))
         {

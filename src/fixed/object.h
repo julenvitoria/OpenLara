@@ -49,6 +49,11 @@ const int16 LIMIT_PICKUP_UW[] = {
     ANGLE(45), ANGLE(45), ANGLE(45)
 };
 
+const int16 LIMIT_SCION[] = {
+    -256, 256, 540, 740, -350, -200,
+    ANGLE(10), 0, 0
+};
+
 const int16 LIMIT_HOLE[] = {
     -200, 200, 0, 0, 312, 512,
     ANGLE(10), ANGLE(30), ANGLE(10)
@@ -1215,6 +1220,46 @@ struct TrapDartEmitter : Object
 };
 
 
+struct ScionPickup : Pickup
+{
+    ScionPickup(Room* room) : Pickup(room) {}
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        angle.x = 0;
+        angle.y = lara->angle.y;
+        angle.z = 0;
+
+        if (!checkLimit(lara, LIMIT_SCION))
+            return;
+
+        if (lara->state == Lara::STATE_PICKUP)
+        {
+            if (lara->frameIndex != level.anims[lara->animIndex].frameBegin + 44)
+                return;
+
+            inventory.add((ItemType)type);
+            gSaveGame.pickups++;
+            room->remove(this);
+            flags &= ~ITEM_FLAG_STATUS;
+            flags |= ITEM_FLAG_STATUS_INVISIBLE;
+        }
+        else if (lara->state == Lara::STATE_STOP)
+        {
+            if (lara->extraL->weaponState != WEAPON_STATE_FREE)
+                return;
+
+            if (!(lara->input & IN_ACTION) || (lara->flags & ITEM_FLAG_GRAVITY))
+                return;
+
+            lara->moveTo(_vec3i(0, 640, -310), this, false);
+            lara->animSet(level.models[ITEM_LARA_SPEC].animIndex, true, 0);
+            lara->state = lara->goalState = Lara::STATE_PICKUP;
+            lara->extraL->weaponState = WEAPON_STATE_BUSY;
+            lara->extraL->camera.startCutscene();
+        }
+    }
+};
 struct Block : Object
 {
     enum {
@@ -1424,6 +1469,136 @@ struct Block : Object
 };
 
 // movable objects change the floor of the room, so move them to another version of the room
+struct MovingBlock : Block
+{
+    enum {
+        STATE_BEGIN,
+        STATE_END,
+        STATE_MOVE
+    };
+
+    // two sectors high and always solid, except while it moves
+    MovingBlock(Room* room) : Block(room)
+    {
+        if ((flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_INVISIBLE) {
+            updateFloor(-1024);
+        }
+    }
+
+    bool isMoving() const
+    {
+        return (state == STATE_MOVE) || (goalState != state);
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        collideDefault(lara, cinfo);
+    }
+
+    virtual void update()
+    {
+        if (isActive())
+        {
+            if ((state == STATE_BEGIN) && (goalState != STATE_END))
+            {
+                updateFloor(2048);
+                goalState = STATE_END;
+            }
+        }
+        else if ((state == STATE_END) && (goalState != STATE_BEGIN))
+        {
+            updateFloor(2048);
+            goalState = STATE_BEGIN;
+        }
+
+        animProcess();
+        updateRoom();
+
+        if ((flags & ITEM_FLAG_STATUS) == ITEM_FLAG_STATUS_INACTIVE)
+        {
+            flags &= ~ITEM_FLAG_STATUS;
+            flags |= ITEM_FLAG_STATUS_ACTIVE; // it can come back
+            goalState = state;
+            pos.x = (pos.x & ~1023) + 512;
+            pos.z = (pos.z & ~1023) + 512;
+            updateFloor(-2048);
+        }
+    }
+
+    virtual uint8* load(uint8* data)
+    {
+        if (!isMoving()) {
+            updateFloor(2048);
+        }
+
+        data = ItemObj::load(data);
+
+        if (!isMoving()) {
+            updateFloor(-2048);
+        }
+
+        return data;
+    }
+};
+
+struct TrapCeiling : Object
+{
+    enum {
+        STATE_STATIC,
+        STATE_FALL,
+        STATE_DOWN
+    };
+
+    TrapCeiling(Room* room) : Object(room) {}
+
+    virtual void activate()
+    {
+        Object::activate();
+        flags &= ~ITEM_FLAG_STATUS; // invisible until activation
+        flags |= ITEM_FLAG_STATUS_ACTIVE;
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        if ((flags & ITEM_FLAG_STATUS) == ITEM_FLAG_STATUS_ACTIVE) {
+            updateHitMask(lara, cinfo);
+        } else if ((flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_INVISIBLE) {
+            collideDefault(lara, cinfo);
+        }
+    }
+
+    virtual void update()
+    {
+        if (state == STATE_STATIC)
+        {
+            goalState = STATE_FALL;
+            flags |= ITEM_FLAG_GRAVITY;
+        }
+        else if ((state == STATE_FALL) && hitMask)
+        {
+            getLara(pos)->hit(300, pos, 0);
+        }
+
+        animProcess();
+
+        if ((flags & ITEM_FLAG_STATUS) == ITEM_FLAG_STATUS_INACTIVE)
+        {
+            deactivate();
+            return;
+        }
+
+        updateRoom();
+
+        if ((state == STATE_FALL) && (pos.y >= roomFloor))
+        {
+            pos.y = roomFloor;
+            vSpeed = 0;
+            flags &= ~ITEM_FLAG_GRAVITY;
+            goalState = STATE_DOWN;
+        }
+    }
+};
+
 void blocksUpdateFloor(Room* room, bool raise)
 {
     ItemObj* item = room->firstItem;
@@ -1441,6 +1616,13 @@ void blocksUpdateFloor(Room* room, bool raise)
 
                 if ((status != ITEM_FLAG_STATUS_INVISIBLE) && (status != ITEM_FLAG_STATUS_ACTIVE)) {
                     ((Block*)item)->updateFloor(raise ? -1024 : 1024);
+                }
+                break;
+            }
+            case ITEM_MOVING_BLOCK:
+            {
+                if (((item->flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_INVISIBLE) && !((MovingBlock*)item)->isMoving()) {
+                    ((Block*)item)->updateFloor(raise ? -2048 : 2048);
                 }
                 break;
             }

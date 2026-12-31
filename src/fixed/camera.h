@@ -80,6 +80,56 @@ void Camera::updateCinematic()
     }
 }
 
+// cinematic camera inside a level (Lara takes the Scion), relative to Lara
+void Camera::startCutscene()
+{
+    if (level.cameraFramesCount == 0)
+        return;
+
+    mode = CAMERA_MODE_CUTSCENE;
+    timer = 0;
+    target.pos = laraItem->pos; // origin of the scene
+    target.room = laraItem->room;
+    view.room = laraItem->room;
+    lookAtItem = NULL;
+}
+
+void Camera::updateCutscene()
+{
+    const CameraFrame &frame = level.cameraFrames[timer];
+
+    vec3i from = _vec3i(frame.pos.x, frame.pos.y, frame.pos.z);
+    vec3i to = _vec3i(frame.target.x, frame.target.y, frame.target.z);
+
+    anglesFromVector(to.x - from.x, to.y - from.y, to.z - from.z, angle.x, angle.y);
+    angle.y += laraItem->angle.y;
+
+    int32 s, c;
+    sincos(laraItem->angle.y, s, c);
+    X_ROTXY(from.z, from.x, s, c);
+
+    view.pos = target.pos + from;
+    view.room = view.room->getRoom(view.pos.x, view.pos.y, view.pos.z);
+
+    applyView();
+
+    if (++timer < level.cameraFramesCount)
+        return;
+
+    timer = level.cameraFramesCount - 1;
+
+    if (laraItem->health > 0)
+    {
+        mode = CAMERA_MODE_FOLLOW;
+        timer = 0;
+        index = -1;
+        targetAngle.x = 0;
+        targetAngle.y = 0;
+        targetDist = CAM_DIST_FOLLOW;
+        lastFixed = true; // jump to the new target
+    }
+}
+
 void Camera::init(ItemObj* lara)
 {
     ASSERT(lara->extraL);
@@ -477,6 +527,12 @@ void Camera::update()
     {
         updateFree();
         applyView();
+        return;
+    }
+
+    if (mode == CAMERA_MODE_CUTSCENE)
+    {
+        updateCutscene();
         return;
     }
 

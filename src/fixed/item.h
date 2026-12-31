@@ -1521,8 +1521,8 @@ ItemObj* ItemObj::init(Room* room)
         INIT_ITEM( BLOCK_2               , Block );
         INIT_ITEM( BLOCK_3               , Block );
         INIT_ITEM( BLOCK_4               , Block );
-        // INIT_ITEM( MOVING_BLOCK          , ??? );
-        // INIT_ITEM( TRAP_CEILING          , ??? );
+        INIT_ITEM( MOVING_BLOCK          , MovingBlock );
+        INIT_ITEM( TRAP_CEILING          , TrapCeiling );
         // INIT_ITEM( TRAP_FLOOR_LOD        , ??? );
         INIT_ITEM( SWITCH                , Switch );
         INIT_ITEM( SWITCH_WATER          , SwitchWater );
@@ -1612,7 +1612,7 @@ ItemObj* ItemObj::init(Room* room)
         INIT_ITEM( KEYHOLE_4             , KeyHole );
         // INIT_ITEM( UNUSED_4              , ??? );
         // INIT_ITEM( UNUSED_5              , ??? );
-        // INIT_ITEM( SCION_PICKUP_QUALOPEC , ??? );
+        INIT_ITEM( SCION_PICKUP_QUALOPEC , ScionPickup );
         INIT_ITEM( SCION_PICKUP_DROP     , Pickup );
         INIT_ITEM( SCION_TARGET          , ViewTarget );
         // INIT_ITEM( SCION_PICKUP_HOLDER   , ??? );
