@@ -187,6 +187,58 @@ void updateLevelEffect()
     }
 }
 
+// what the enemies drop is not in the level items, it goes after them in the saved game
+struct SavedDrop
+{
+    vec3i pos;
+    uint16 type;
+    uint16 room;
+};
+
+static bool isDrop(int32 type)
+{
+    return type == ITEM_MAGNUMS || type == ITEM_SHOTGUN || type == ITEM_UZIS || type == ITEM_SCION_PICKUP_DROP || type == ITEM_KEY_ITEM_1;
+}
+
+static uint8* storeDrops(uint8* ptr)
+{
+    for (int32 i = 0; i < level.roomsCount; i++)
+    {
+        for (ItemObj* item = rooms[i].firstItem; item; item = item->nextItem)
+        {
+            if (item < items + level.itemsCount || !isDrop(item->type))
+                continue;
+
+            if (((item->flags & ITEM_FLAG_STATUS) == ITEM_FLAG_STATUS_INVISIBLE) || (ptr + sizeof(SavedDrop) > gSaveData + sizeof(gSaveData)))
+                continue;
+
+            SavedDrop drop;
+            drop.pos = item->pos;
+            drop.type = item->type;
+            drop.room = i;
+            memcpy(ptr, &drop, sizeof(drop));
+            ptr += sizeof(drop);
+        }
+    }
+    return ptr;
+}
+
+static void restoreDrops(const uint8* ptr)
+{
+    while (ptr + sizeof(SavedDrop) <= gSaveData + gSaveGame.dataSize)
+    {
+        SavedDrop drop;
+        memcpy(&drop, ptr, sizeof(drop));
+        ptr += sizeof(drop);
+
+        if (!isDrop(drop.type) || drop.room >= level.roomsCount)
+            break;
+
+        ItemObj* item = ItemObj::add((ItemType)drop.type, rooms + drop.room, drop.pos, 0);
+        if (item) item->activate();
+    }
+}
+
 void gameStore() // to gSaveGame and gSaveData
 {
     gSaveGame.version = SAVEGAME_VER;
@@ -204,6 +256,7 @@ void gameStore() // to gSaveGame and gSaveData
     {
         ptr = item->save(ptr);
     }
+    ptr = storeDrops(ptr);
     gSaveGame.dataSize = ptr - gSaveData;
     gSaveGame.itemsCount = level.itemsCount;
     ASSERT(gSaveGame.dataSize <= sizeof(gSaveData));
@@ -255,6 +308,8 @@ bool gameRestore() // from gSaveGame and gSaveData
             item->activateLoaded();
         }
     }
+
+    restoreDrops(ptr);
 
     if (gSaveGame.track != -1) {
         sndPlayTrack(gSaveGame.track);

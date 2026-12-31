@@ -2211,8 +2211,12 @@ struct Human : Enemy
 
         int32 animDeath = getDeathAnim();
 
-        if (health <= 0 && animDeath >= 0) {
-            animSet(level.models[type].animIndex + animDeath, true);
+        if (health <= 0)
+        {
+            if (animDeath >= 0) {
+                animSet(level.models[type].animIndex + animDeath, true);
+            }
+            onDead(); // drop the items
         }
     }
 
@@ -2783,7 +2787,7 @@ struct Pierre : Human
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
-        if (!(flags & ITEM_FLAG_ONCE) && health <= MIN_HEALTH) {
+        if (!(flags & ITEM_FLAG_ONCE) && health - damage <= MIN_HEALTH) { // he runs away until the last meeting
             health = MIN_HEALTH;
             timer++;
             return;
