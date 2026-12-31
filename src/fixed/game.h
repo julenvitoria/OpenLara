@@ -305,6 +305,7 @@ bool gameRestore() // from gSaveGame and gSaveData
         ptr = item->load(ptr);
 
         if (item->flags & ITEM_FLAG_ACTIVE) {
+            item->flags &= ~ITEM_FLAG_ACTIVE; // not in the list yet
             item->activateLoaded();
         }
     }

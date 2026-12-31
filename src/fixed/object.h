@@ -506,6 +506,9 @@ struct SwitchWater : Switch
         if (lara->state != Lara::STATE_UW_TREAD)
             return;
 
+        if (flags & ITEM_FLAG_STATUS) // moving or with the timer on
+            return;
+
         if (!checkLimit(lara, LIMIT_SWITCH_UW))
             return;
 

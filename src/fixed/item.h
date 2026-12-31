@@ -589,7 +589,8 @@ void ItemObj::remove()
 
 void ItemObj::activate()
 {
-    //ASSERT(!flags.active) TODO check LEVEL3B
+    if (flags & ITEM_FLAG_ACTIVE) // twice in the list makes an endless loop
+        return;
 
     flags |= ITEM_FLAG_ACTIVE;
 
