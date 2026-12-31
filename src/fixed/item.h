@@ -382,6 +382,12 @@ void ItemObj::animCmd(bool fx, const Anim* anim)
                             break;
                         }
 
+                        case FX_FINISH_LEVEL :
+                        {
+                            nextLevel(LevelID(gLevelID + 1));
+                            break;
+                        }
+
                         case FX_LARA_NORMAL :
                         {
                             ASSERT(type == ITEM_LARA);

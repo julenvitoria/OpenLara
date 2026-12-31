@@ -902,7 +902,13 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
 
     if (FD_FLOOR_TYPE(*fd) == FLOOR_TYPE_LAVA)
     {
-        // TODO lava
+        if (lara && (lara->health > 0) && (lara->pos.y == lara->roomFloor))
+        {
+            // TODO flames
+            lara->hit(LARA_MAX_HEALTH, lara->pos, 0);
+            lara->fxSmoke(lara->pos);
+            return;
+        }
 
         if (FD_END(*fd))
             return;

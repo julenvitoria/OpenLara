@@ -1500,7 +1500,7 @@ struct Lara : ItemObj
         pos.y = y;
 
         if (vSpeed <= 140)
-            return false;
+            return health <= 0; // could be killed by lava
 
         if (vSpeed > 154) {
             hit(LARA_MAX_HEALTH, pos, 0);
