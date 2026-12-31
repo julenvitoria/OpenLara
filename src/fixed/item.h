@@ -1506,8 +1506,8 @@ ItemObj* ItemObj::init(Room* room)
         INIT_ITEM( ADAM                  , Adam );
         INIT_ITEM( TRAP_FLOOR            , TrapFloor );
         INIT_ITEM( TRAP_SWING_BLADE      , TrapSwingBlade );
-        // INIT_ITEM( TRAP_SPIKES           , ??? );
-        // INIT_ITEM( TRAP_BOULDER          , ??? );
+        INIT_ITEM( TRAP_SPIKES           , TrapSpikes );
+        INIT_ITEM( TRAP_BOULDER          , TrapBoulder );
         INIT_ITEM( DART                  , Dart );
         INIT_ITEM( TRAP_DART_EMITTER     , TrapDartEmitter );
         // INIT_ITEM( DRAWBRIDGE            , ??? );

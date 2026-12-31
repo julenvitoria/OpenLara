@@ -948,6 +948,194 @@ struct TrapSwingBlade : Object
 };
 
 
+struct TrapSpikes : Object
+{
+    TrapSpikes(Room* room) : Object(room) {}
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        if (lara->health <= 0)
+            return;
+
+        if (!updateHitMask(lara, cinfo))
+            return;
+
+        int32 bloodCount = rand_logic() / 24576;
+        int32 damage = 15;
+
+        if (lara->flags & ITEM_FLAG_GRAVITY)
+        {
+            if (lara->vSpeed > 0) // fall on spikes
+            {
+                damage = LARA_MAX_HEALTH;
+                bloodCount = 20;
+            }
+        }
+        else if (lara->hSpeed < 30) // it's safe to walk
+        {
+            return;
+        }
+
+        lara->hit(damage, pos, 0);
+
+        while (bloodCount-- > 0)
+        {
+            vec3i offsetPos = _vec3i((rand_logic() - 0x4000) >> 8, -(rand_logic() >> 6), (rand_logic() - 0x4000) >> 8);
+            lara->fxBlood(lara->pos + offsetPos, angle.y, 20);
+        }
+
+        if (lara->health <= 0)
+        {
+            lara->animSet(Lara::ANIM_DEATH_SPIKES, true, 0);
+            lara->flags &= ~ITEM_FLAG_GRAVITY;
+            lara->hSpeed = 0;
+            lara->vSpeed = 0;
+            lara->pos.y = pos.y;
+        }
+    }
+};
+
+
+struct TrapBoulder : Object
+{
+    enum {
+        STATE_STATIC,
+        STATE_ROLL
+    };
+
+    TrapBoulder(Room* room) : Object(room) {}
+
+    virtual void activate()
+    {
+        Object::activate();
+        flags &= ~ITEM_FLAG_STATUS; // some boulders are invisible until activation
+        flags |= ITEM_FLAG_STATUS_ACTIVE;
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        if ((flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_ACTIVE)
+        {
+            collideDefault(lara, cinfo);
+            return;
+        }
+
+        if (lara->health <= 0)
+            return;
+
+        if (!updateHitMask(lara, cinfo))
+            return;
+
+        if (lara->flags & ITEM_FLAG_GRAVITY)
+        {
+            if (cinfo->enemyPush) {
+                collidePush(lara, cinfo, false);
+            }
+
+            lara->hit(100, pos, 0);
+            lara->fxBlood(_vec3i((lara->pos.x + pos.x) >> 1, lara->pos.y - 350, (lara->pos.z + pos.z) >> 1), angle.y, hSpeed);
+            return;
+        }
+
+        lara->hit(LARA_MAX_HEALTH, pos, 0);
+        lara->angle.x = 0;
+        lara->angle.y = angle.y;
+        lara->angle.z = 0;
+        lara->animSet(Lara::ANIM_DEATH_BOULDER, true, 0);
+        lara->goalState = lara->state;
+
+        for (int32 i = 0; i < 15; i++)
+        {
+            vec3i offsetPos = _vec3i((rand_logic() - 0x4000) >> 8, -(rand_logic() >> 6), (rand_logic() - 0x4000) >> 8);
+            lara->fxBlood(lara->pos + offsetPos, angle.y, hSpeed * 2);
+        }
+    }
+
+    void reset()
+    {
+        const ItemObjInfo* info = level.itemsInfo + ((ItemObj*)this - items);
+        Room* startRoom = rooms + info->roomIndex;
+
+        if (room != startRoom)
+        {
+            room->remove(this);
+            startRoom->add(this);
+        }
+
+        pos.x = info->pos.x + (room->info->x << 8);
+        pos.y = info->pos.y;
+        pos.z = info->pos.z + (room->info->z << 8);
+
+        hSpeed = 0;
+        vSpeed = 0;
+        flags &= ~(ITEM_FLAG_STATUS | ITEM_FLAG_GRAVITY);
+        animSet(level.models[type].animIndex, true, 0);
+        nextState = goalState = state;
+
+        deactivate();
+    }
+
+    virtual void update()
+    {
+        if ((flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_ACTIVE)
+        {
+            if (((flags & ITEM_FLAG_STATUS) == ITEM_FLAG_STATUS_INACTIVE) && !isActive()) {
+                reset(); // ready to roll again
+            }
+            return;
+        }
+
+        roomFloor = room->getSector(pos.x, pos.z)->getFloor(pos.x, pos.y, pos.z);
+
+        if (pos.y < roomFloor)
+        {
+            if (!(flags & ITEM_FLAG_GRAVITY))
+            {
+                flags |= ITEM_FLAG_GRAVITY;
+                vSpeed = -10;
+            }
+        }
+        else if (state == STATE_STATIC)
+        {
+            goalState = STATE_ROLL;
+        }
+
+        vec3i oldPos = pos;
+
+        animProcess();
+        updateRoom();
+        checkHeavyTriggers(pos, room);
+
+        if (pos.y >= roomFloor - 256)
+        {
+            flags &= ~ITEM_FLAG_GRAVITY;
+            vSpeed = 0;
+            pos.y = roomFloor;
+        }
+
+        // check the wall ahead
+        int32 s, c;
+        sincos(angle.y, s, c);
+
+        int32 x = pos.x + (s >> 5); // 512 units
+        int32 z = pos.z + (c >> 5);
+
+        if (room->getRoom(x, pos.y, z)->getSector(x, z)->getFloor(x, pos.y, z) < pos.y)
+        {
+            flags &= ~ITEM_FLAG_STATUS;
+            flags |= ITEM_FLAG_STATUS_INACTIVE;
+            pos.x = oldPos.x;
+            pos.y = roomFloor;
+            pos.z = oldPos.z;
+            hSpeed = 0;
+            vSpeed = 0;
+            hitMask = 0;
+            updateRoom();
+        }
+    }
+};
+
+
 struct Dart : Object
 {
     Dart(Room* room) : Object(room)
