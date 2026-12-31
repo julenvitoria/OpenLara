@@ -473,6 +473,52 @@ struct Enemy : ItemObj
         return tinfo.front && tinfo.dist < maxDist;
     }
 
+    void setFly(bool fly, bool drop)
+    {
+        const int32 DROP_FLY = 20 * 1024;
+
+        int32 zoneType = extraE->nav.zoneType;
+
+        extraE->nav.stepHeight = fly ? DROP_FLY : 256;
+        extraE->nav.dropHeight = (fly || drop) ? -DROP_FLY : -256;
+        extraE->nav.vSpeed = fly ? 17 : 0; // 512 per second
+
+        if ((zoneType == ZONE_FLY) != fly) {
+            extraE->nav.init(room->getSector(pos.x, pos.z)->boxIndex);
+        }
+    }
+
+    // Lara can be reached on foot, even if the enemy is flying now
+    bool checkZoneGround()
+    {
+        const uint16* zones = level.zones[gSaveGame.flipped][ZONE_GROUND_1];
+        return zones[tinfo.boxIndex] == zones[tinfo.boxIndexTarget];
+    }
+
+    void bulletShot(ItemType bulletType, int32 joint, const vec3i &offset, int32 spread)
+    {
+        vec3i p = pos + getJoint(joint, offset);
+
+        ItemObj* bullet = ItemObj::add(bulletType, room, p, 0);
+
+        if (!bullet)
+            return;
+
+        const AABBs &box = tinfo.target->getBoundingBox(false);
+
+        vec3i d = tinfo.target->pos - p;
+        d.y += (box.minY + box.maxY) >> 1;
+
+        bullet->angle.x = phd_atan(fastLength(d.x, d.z), -d.y) + RAND_LOGIC(ANGLE(3)) - ANGLE(3) / 2;
+        bullet->angle.y = phd_atan(d.z, d.x) + RAND_LOGIC(ANGLE(3)) - ANGLE(3) / 2;
+        if (spread) {
+            bullet->angle.y += RAND_LOGIC(spread * 2) - spread;
+        }
+        bullet->intensity = 0;
+        bullet->flags |= ITEM_FLAG_STATUS_ACTIVE;
+        bullet->activate();
+    }
+
     void humanShot(int32 damage)
     {
         if (!tinfo.target || tinfo.target->health <= 0)
@@ -2270,6 +2316,7 @@ struct Mutant : Enemy
         DIST_ATTACK_3 = 512,
         DIST_STALK = (4096 + 512),
 
+        FLAG_FLY      = 1,
         FLAG_BULLET_1 = 2,
         FLAG_BULLET_2 = 4,
 
@@ -2289,7 +2336,8 @@ struct Mutant : Enemy
         STATE_AIM_1,
         STATE_AIM_2,
         STATE_FIRE,
-        STATE_IDLE
+        STATE_IDLE,
+        STATE_FLY
     };
 
     Mutant(Room* room) : Enemy(room, 50, 341, 250, AGGRESSION_LVL_MAX)
@@ -2340,6 +2388,30 @@ struct Mutant : Enemy
         if (nextState == state)
             nextState = STATE_NONE;
 
+        if (type == ITEM_MUTANT_1) // flying mutant
+        {
+            if (state == STATE_FLY)
+            {
+                if (mood != MOOD_ESCAPE && checkZoneGround())
+                    extraE->_reserved &= ~FLAG_FLY;
+
+                bool fly = (extraE->_reserved & FLAG_FLY) != 0;
+
+                setFly(fly, true);
+                extraE->maxTurn = ENEMY_TURN_5;
+
+                // roomFloor can be the one of a wall that stopped it
+                if (!fly && pos.y >= roomFloor - 128 && pos.y <= roomFloor + 256)
+                    return STATE_STOP;
+                return STATE_FLY;
+            }
+
+            setFly(false, false);
+
+            if (mood == MOOD_ESCAPE || (!checkZone() && !(extraE->_reserved & (FLAG_BULLET_1 | FLAG_BULLET_2))))
+                extraE->_reserved |= FLAG_FLY;
+        }
+
         if (type != ITEM_MUTANT_3)
         {
             if (extraE->_reserved & (FLAG_BULLET_1 | FLAG_BULLET_2))
@@ -2359,6 +2431,8 @@ struct Mutant : Enemy
         {
             case STATE_STOP:
             {
+                if (extraE->_reserved & FLAG_FLY)
+                    return STATE_FLY;
                 if ((tinfo.canAttack && tinfo.dist < DIST_ATTACK_3) || (hitMask & HIT_MASK))
                     return STATE_ATTACK_3;
                 if (tinfo.canAttack && tinfo.dist < DIST_ATTACK_1)
@@ -2391,6 +2465,8 @@ struct Mutant : Enemy
             case STATE_RUN:
             {
                 extraE->maxTurn = ENEMY_TURN_5;
+                if (extraE->_reserved & FLAG_FLY)
+                    return STATE_STOP;
                 if (hitMask & HIT_MASK)
                     return STATE_STOP;
                 if (tinfo.canAttack && tinfo.dist < DIST_ATTACK_1)
@@ -2446,9 +2522,9 @@ struct Mutant : Enemy
             {
                 // one shot per attack, this state lasts for several ticks
                 if (extraE->_reserved & FLAG_BULLET_1)
-                    humanShot(30);
+                    bulletShot(ITEM_MUTANT_BULLET, 9, _vec3i(-35, 269, 0), 0);
                 if (extraE->_reserved & FLAG_BULLET_2)
-                    humanShot(100);
+                    bulletShot(ITEM_CENTAUR_BULLET, 14, _vec3i(51, 213, 0), 0);
                 extraE->_reserved &= ~(FLAG_BULLET_1 | FLAG_BULLET_2);
                 return STATE_STOP;
             }
@@ -2474,7 +2550,6 @@ struct Centaur : Enemy
     enum {
         HIT_MASK = 0x030199,
         DIST_RUN = (1024 + 512),
-        DAMAGE_SHOT = 200,
         DAMAGE_BITE = 200,
         ANIM_DEATH = 8
     };
@@ -2551,7 +2626,7 @@ struct Centaur : Enemy
             case STATE_FIRE:
             {
                 if (!nextState) {
-                    humanShot(DAMAGE_SHOT);
+                    bulletShot(ITEM_CENTAUR_BULLET, 13, _vec3i(11, 415, 41), 0);
                     nextState = STATE_AIM;
                 }
                 break;
@@ -3039,7 +3114,6 @@ struct Natla : Human
         TIME_FAINT   = 16 * 30,
         TIME_SHOT_1  = 30,
         TIME_SHOT_2  = 20,
-        DROP_FLY     = 20 * 1024,
         ANIM_DEATH   = 13,
         TRACK_RISE   = 54
     };
@@ -3083,43 +3157,6 @@ struct Natla : Human
         return state == STATE_FAINT || state == STATE_RUN || state == STATE_STAND || state == STATE_DEATH;
     }
 
-    void setFly(bool fly, bool drop)
-    {
-        int32 zoneType = extraE->nav.zoneType;
-
-        extraE->nav.stepHeight = fly ? DROP_FLY : 256;
-        extraE->nav.dropHeight = (fly || drop) ? -DROP_FLY : -256;
-        extraE->nav.vSpeed = fly ? 17 : 0; // 512 per second
-
-        if ((zoneType == ZONE_FLY) != fly) {
-            extraE->nav.init(room->getSector(pos.x, pos.z)->boxIndex);
-        }
-    }
-
-    void shot(ItemType bulletType, int32 spread)
-    {
-        vec3i p = pos + getJoint(4, _vec3i(5, 220, 7));
-
-        ItemObj* bullet = ItemObj::add(bulletType, room, p, 0);
-
-        if (!bullet)
-            return;
-
-        const AABBs &box = tinfo.target->getBoundingBox(false);
-
-        vec3i d = tinfo.target->pos - p;
-        d.y += (box.minY + box.maxY) >> 1;
-
-        bullet->angle.x = phd_atan(fastLength(d.x, d.z), -d.y) + RAND_LOGIC(ANGLE(3)) - ANGLE(3) / 2;
-        bullet->angle.y = phd_atan(d.z, d.x) + RAND_LOGIC(ANGLE(3)) - ANGLE(3) / 2;
-        if (spread) {
-            bullet->angle.y += RAND_LOGIC(spread * 2) - spread;
-        }
-        bullet->intensity = 0;
-        bullet->flags |= ITEM_FLAG_STATUS_ACTIVE;
-        bullet->activate();
-    }
-
     int32 updateFirst()
     {
         bool canShot = targetIsVisible(HUMAN_DIST_SHOT) && tinfo.target->health > 0;
@@ -3153,7 +3190,7 @@ struct Natla : Human
                     timer = 0;
                     if (tinfo.target->health > 0) {
                         soundPlay(SND_NATLA_SHOT, &pos);
-                        shot(ITEM_CENTAUR_BULLET, 0);
+                        bulletShot(ITEM_CENTAUR_BULLET, 4, _vec3i(5, 220, 7), 0);
                     }
                 }
 
@@ -3175,9 +3212,9 @@ struct Natla : Human
                 if (!nextState)
                 {
                     soundPlay(SND_NATLA_SHOT, &pos);
-                    shot(ITEM_CENTAUR_BULLET, 0);
-                    shot(ITEM_CENTAUR_BULLET, ANGLE(25));
-                    shot(ITEM_CENTAUR_BULLET, ANGLE(25));
+                    bulletShot(ITEM_CENTAUR_BULLET, 4, _vec3i(5, 220, 7), 0);
+                    bulletShot(ITEM_CENTAUR_BULLET, 4, _vec3i(5, 220, 7), ANGLE(25));
+                    bulletShot(ITEM_CENTAUR_BULLET, 4, _vec3i(5, 220, 7), ANGLE(25));
                     nextState = STATE_STOP;
                 }
                 break;
@@ -3202,7 +3239,7 @@ struct Natla : Human
                     timer = 0;
                     if (tinfo.target->health > 0) {
                         soundPlay(SND_NATLA_SHOT, &pos);
-                        shot(ITEM_MUTANT_BULLET, 0);
+                        bulletShot(ITEM_MUTANT_BULLET, 4, _vec3i(5, 220, 7), 0);
                     }
                 }
 
