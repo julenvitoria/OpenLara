@@ -14,6 +14,17 @@
 #define MAX_SHOT_DIST    (64 * 1024)
 
 EWRAM_DATA ExtraInfoEnemy enemiesExtra[MAX_ENEMIES];
+EWRAM_DATA Nav::Cell navCells[MAX_NAV_CELLS];
+
+// enemies that can be active at the same time in the current level
+int32 getMaxEnemies()
+{
+    if (level.boxesCount == 0)
+        return MAX_ENEMIES;
+
+    int32 count = MAX_NAV_CELLS / level.boxesCount; // @DIV
+    return X_MIN(count, MAX_ENEMIES);
+}
 
 enum AggressionLevel
 {
@@ -56,6 +67,7 @@ struct Enemy : ItemObj
         extra->enemy = this;
         extra->rotHead = extra->rotNeck = 0;
         extra->maxTurn = 0;
+        extra->nav.cells = navCells + (extra - enemiesExtra) * level.boxesCount;
         extra->nav.stepHeight = 256;
         extra->nav.dropHeight = -256;
         extra->nav.vSpeed = 0;
@@ -74,8 +86,9 @@ struct Enemy : ItemObj
             return true;
 
         int32 index = -1;
+        int32 maxEnemies = getMaxEnemies();
 
-        for (int32 i = 0; i < MAX_ENEMIES; i++)
+        for (int32 i = 0; i < maxEnemies; i++)
         {
             if (!enemiesExtra[i].enemy)
             {
@@ -101,7 +114,7 @@ struct Enemy : ItemObj
                     maxDistQ = X_SQR(d.x >> 8) + X_SQR(d.y >> 8) + X_SQR(d.z >> 8);
                 }
 
-                for (int32 j = 0; j < MAX_ENEMIES; j++)
+                for (int32 j = 0; j < maxEnemies; j++)
                 {
                     vec3i d = enemiesExtra[j].enemy->pos - viewPos;
                     int32 distQ = X_SQR(d.x >> 8) + X_SQR(d.y >> 8) + X_SQR(d.z >> 8);
@@ -202,7 +215,7 @@ struct Enemy : ItemObj
 
         if (mood != nextMood)
         {
-            if (mood == MOOD_ATTACK) {
+            if (mood == MOOD_ATTACK && extraE->nav.endBox != NO_BOX) {
                 setNextBox(extraE->nav.endBox);
             }
             extraE->nav.nextBox = NO_BOX;

@@ -234,6 +234,9 @@
     #define LOD_TRAP_FLOOR
     #define MAX_ENEMIES 8
     #define VIEW_DIST (10 << 10)
+/* navigation cells shared by the active enemies, every enemy takes one per box of
+ * the level: 8 enemies up to 1590 boxes (CAT), 7 in EGYPT (1770 boxes). */
+    #define MAX_NAV_CELLS (8 * 1590)
 #endif
 
 #ifdef __3DO__
@@ -1434,6 +1437,8 @@ struct Camera {
 
     void initCinematic();
     void updateCinematic();
+    void startCutscene();
+    void updateCutscene();
 
     void init(ItemObj* lara);
     Location getLocationForAngle(int32 angle, int32 distH, int32 distV);
@@ -1461,6 +1466,10 @@ enum ZoneType
     ZONE_MAX
 };
 
+#ifndef MAX_NAV_CELLS
+    #define MAX_NAV_CELLS (MAX_ENEMIES * MAX_BOXES)
+#endif
+
 struct Nav
 {
     struct Cell
@@ -1471,7 +1480,7 @@ struct Nav
         uint16 next;
     };
 
-    Cell cells[MAX_BOXES];
+    Cell* cells; // level.boxesCount cells of navCells
     uint32 cellsCount;
 
     uint32 zoneType;
