@@ -54,6 +54,11 @@ const int16 LIMIT_SCION[] = {
     ANGLE(10), 0, 0
 };
 
+const int16 LIMIT_SCION_HOLDER[] = {
+    -256, 256, 206, 306, -862, -200,
+    ANGLE(10), 0, 0
+};
+
 const int16 LIMIT_HOLE[] = {
     -200, 200, 0, 0, 312, 512,
     ANGLE(10), ANGLE(30), ANGLE(10)
@@ -543,6 +548,13 @@ struct Pickup : Object
     Pickup(Room* room) : Object(room)
     {
         frameIndex = 0;
+    }
+
+    virtual void update()
+    {
+        if (level.models[type].count > 0) { // most of them are sprites
+            animProcess();
+        }
     }
 
     bool use()
@@ -1854,6 +1866,281 @@ struct CentaurStatue : EnemyHolder
         flags &= ~ITEM_FLAG_COLLISION;
 
         release();
+    }
+};
+
+struct MutantEgg : EnemyHolder
+{
+    enum {
+        STATE_IDLE,
+        STATE_EXPLOSION
+    };
+
+    enum {
+        RANGE = 4096,
+        MASK_IDLE = 0xFF0001FF, // without the flying parts
+        MASK_OPEN = 0x00FFFFFF & ~0x00FFFE00
+    };
+
+    MutantEgg(Room* room) : EnemyHolder(room) {}
+
+    virtual void update()
+    {
+        if (state != STATE_EXPLOSION && goalState != STATE_EXPLOSION)
+        {
+            vec3i d = getLara(pos)->pos - pos;
+
+            if ((flags & ITEM_FLAG_ONCE) || (type == ITEM_MUTANT_EGG_BIG) ||
+                (abs(d.x) < RANGE && abs(d.y) < RANGE && abs(d.z) < RANGE))
+            {
+                goalState = STATE_EXPLOSION;
+                flags &= ~ITEM_FLAG_COLLISION;
+
+                // TODO flying mesh parts
+                for (int32 i = 9; i < X_MIN(24, level.models[type].count); i += 4) {
+                    fxSmoke(pos + getJoint(i, _vec3i(0, 0, 0)));
+                }
+
+                release();
+            }
+        }
+
+        animProcess();
+    }
+
+    virtual void draw()
+    {
+        visibleMask = (state == STATE_IDLE && goalState == STATE_IDLE) ? MASK_IDLE : MASK_OPEN;
+        Object::draw();
+    }
+};
+
+struct TrapLava : Object
+{
+    enum {
+        SPEED = 25
+    };
+
+    // mood: stopped by a wall
+    TrapLava(Room* room) : Object(room)
+    {
+        mood = 0;
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        if (!(flags & ITEM_FLAG_ACTIVE))
+        {
+            collideDefault(lara, cinfo);
+            return;
+        }
+
+        if (lara->health <= 0 || !collideBounds(lara, cinfo))
+            return;
+
+        lara->hit(LARA_MAX_HEALTH, lara->pos, 0);
+        burnLara(lara);
+    }
+
+    virtual void update()
+    {
+        if (mood)
+            return;
+
+        int32 s, c;
+        sincos(angle.y, s, c);
+
+        vec3i p;
+        p.x = pos.x + (s * 2048 >> FIXED_SHIFT);
+        p.y = pos.y;
+        p.z = pos.z + (c * 2048 >> FIXED_SHIFT);
+
+        const Room* nextRoom = room->getRoom(p.x, p.y, p.z);
+
+        if (nextRoom->getSector(p.x, p.z)->getFloor(p.x, p.y, p.z) != pos.y)
+        {
+            mood = 1;
+            return;
+        }
+
+        pos.x += s * SPEED >> FIXED_SHIFT;
+        pos.z += c * SPEED >> FIXED_SHIFT;
+        updateRoom();
+    }
+};
+
+struct Cabin : Object
+{
+    enum {
+        STATE_UP,
+        STATE_DOWN_1,
+        STATE_DOWN_2,
+        STATE_DOWN_3,
+        STATE_GROUND
+    };
+
+    enum {
+        FLIPMAP = 3
+    };
+
+    Cabin(Room* room) : Object(room) {}
+
+    virtual void update()
+    {
+        // every fuse drops it a bit
+        if ((flags & ITEM_FLAG_MASK) == ITEM_FLAG_MASK)
+        {
+            if (state <= STATE_DOWN_2) {
+                goalState = state + 1;
+            }
+            flags &= ~ITEM_FLAG_MASK;
+        }
+
+        if (state == STATE_GROUND)
+        {
+            gSaveGame.flipmaps[FLIPMAP] |= FLIPMAP_FLAG_MASK;
+            flipRooms();
+
+            deactivate();
+            flags &= ~(ITEM_FLAG_STATUS | ITEM_FLAG_COLLISION);
+            flags |= ITEM_FLAG_STATUS_INVISIBLE;
+            return;
+        }
+
+        animProcess();
+    }
+};
+
+struct Boat : Object
+{
+    enum {
+        STATE_NONE,
+        STATE_IDLE,
+        STATE_MOVE,
+        STATE_STOP
+    };
+
+    Boat(Room* room) : Object(room) {}
+
+    virtual void update()
+    {
+        switch (state)
+        {
+            case STATE_IDLE : goalState = STATE_MOVE; break;
+            case STATE_MOVE : goalState = STATE_STOP; break;
+            case STATE_STOP :
+            {
+                deactivate();
+                flags &= ~(ITEM_FLAG_STATUS | ITEM_FLAG_COLLISION);
+                flags |= ITEM_FLAG_STATUS_INVISIBLE;
+                return;
+            }
+        }
+
+        animProcess();
+        updateRoom();
+    }
+};
+
+struct Earthquake : Object
+{
+    Earthquake(Room* room) : Object(room) {}
+
+    virtual void draw() {}
+
+    virtual void update()
+    {
+        if (!isActive())
+            return;
+
+        int32 r = rand_draw();
+
+        if (r < 0x0100) {
+            shakeCameras(150);
+            soundPlay(SND_BOULDER, NULL);
+        } else if (r < 0x0400) {
+            shakeCameras(50);
+            soundPlay(SND_STOMP, NULL);
+        }
+    }
+};
+
+struct ScionTarget : Object
+{
+    enum {
+        HEALTH = 5,
+        TIME_EXPLOSION = 90
+    };
+
+    // goalState: frames of explosions
+    ScionTarget(Room* room) : Object(room)
+    {
+        health = HEALTH;
+    }
+
+    virtual void hit(int32 damage, const vec3i &point, int32 soundId)
+    {
+        if (health > 0) {
+            health -= damage;
+        }
+    }
+
+    virtual void update()
+    {
+        if (health > 0 && (flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_INVISIBLE)
+        {
+            animProcess();
+            return;
+        }
+
+        if ((flags & ITEM_FLAG_STATUS) != ITEM_FLAG_STATUS_INVISIBLE)
+        {
+            health = NOT_ENEMY;
+            flags &= ~(ITEM_FLAG_STATUS | ITEM_FLAG_COLLISION);
+            flags |= ITEM_FLAG_STATUS_INVISIBLE;
+            goalState = 0;
+            checkHeavyTriggers(pos, room);
+        }
+
+        if (goalState % 10 == 0)
+        {
+            vec3i p = pos;
+            p.x += (rand_draw() - 0x4000) >> 5;
+            p.y += ((rand_draw() - 0x4000) >> 8) - 500;
+            p.z += (rand_draw() - 0x4000) >> 5;
+            fxExplosion(p);
+            shakeCameras(200);
+        }
+
+        if (++goalState >= TIME_EXPLOSION) {
+            deactivate();
+        }
+    }
+};
+
+struct ScionHolderPickup : Object
+{
+    ScionHolderPickup(Room* room) : Object(room) {}
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        angle.x = 0;
+        angle.z = 0;
+
+        if (lara->state != Lara::STATE_STOP || lara->extraL->weaponState != WEAPON_STATE_FREE)
+            return;
+
+        if (!(lara->input & IN_ACTION) || (lara->flags & ITEM_FLAG_GRAVITY))
+            return;
+
+        if (!checkLimit(lara, LIMIT_SCION_HOLDER))
+            return;
+
+        lara->moveTo(_vec3i(0, 280, -612), this, false);
+        lara->animSet(level.models[ITEM_LARA_SPEC].animIndex, true, 0);
+        lara->state = lara->goalState = Lara::STATE_PICKUP;
+        lara->extraL->weaponState = WEAPON_STATE_BUSY;
+        lara->extraL->camera.startCutscene();
     }
 };
 

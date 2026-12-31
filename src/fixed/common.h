@@ -1737,6 +1737,7 @@ struct ItemObj
     void fxRicochet(Room *fxRoom, const vec3i &fxPos, bool fxSound);
     void fxBlood(const vec3i &fxPos, int16 fxAngleY, int16 fxSpeed);
     void fxSmoke(const vec3i &fxPos);
+    void fxExplosion(const vec3i &fxPos);
     void fxSplash();
 
     int32 getFrames(const AnimFrame* &frameA, const AnimFrame* &frameB, int32 &animFrameRate) const;
@@ -2948,6 +2949,7 @@ void setLevelEffect(EffectType effect);
 void burnLara(Lara* lara);
 void updateLevelEffect();
 void shakeFloor(const vec3i &pos);
+void shakeCameras(int32 value);
 void checkHeavyTriggers(const vec3i &pos, Room* room);
 void readLevel(const uint8 *data);
 bool trace(const Location &from, Location &to, bool accurate);

@@ -295,19 +295,36 @@ void resetLara(int32 index, int32 roomIndex, const vec3i &pos, int32 angleY)
     rooms[roomIndex].add(lara);
 }
 
-// enemies inside of statues, they are part of the saved game like any other item
+// enemies inside of statues and eggs, they are part of the saved game like any other item
 void createHiddenEnemies()
 {
     int32 count = level.itemsCount;
 
     for (int32 i = 0; i < count; i++)
     {
-        const ItemObj* item = items + i;
+        ItemObj* item = items + i;
+        ItemType type = ITEM_CENTAUR;
 
-        if (item->type != ITEM_CENTAUR_STATUE)
+        if (item->type == ITEM_MUTANT_EGG_SMALL || item->type == ITEM_MUTANT_EGG_BIG)
+        {
+            // the activation mask is the type of the enemy
+            switch ((item->flags & ITEM_FLAG_MASK) >> ITEM_FLAGS_MASK_SHIFT)
+            {
+                case 1  : type = ITEM_MUTANT_2; break;
+                case 2  : type = ITEM_CENTAUR;  break;
+                case 4  : type = ITEM_ADAM;     break;
+                case 8  : type = ITEM_MUTANT_3; break;
+                default : type = ITEM_MUTANT_1; break;
+            }
+            item->flags &= ~ITEM_FLAG_MASK;
+        }
+        else if (item->type != ITEM_CENTAUR_STATUE)
             continue;
 
-        ItemObj* enemy = ItemObj::add(ITEM_CENTAUR, item->room, item->pos, item->angle.y);
+        if (level.models[type].count <= 0)
+            continue;
+
+        ItemObj* enemy = ItemObj::add(type, item->room, item->pos, item->angle.y);
 
         if (!enemy)
             return;
@@ -317,8 +334,11 @@ void createHiddenEnemies()
 
         enemy->flags |= ITEM_FLAG_STATUS_INVISIBLE;
         enemy->intensity = item->intensity;
-        enemy->animSet(level.models[ITEM_CENTAUR].animIndex + 7, true, 36);
-        enemy->goalState = enemy->state;
+
+        if (item->type == ITEM_CENTAUR_STATUE) {
+            enemy->animSet(level.models[ITEM_CENTAUR].animIndex + 7, true, 36);
+            enemy->goalState = enemy->state;
+        }
     }
 }
 

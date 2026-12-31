@@ -683,6 +683,22 @@ void ItemObj::fxSmoke(const vec3i &fxPos)
     smoke->flags |= ITEM_FLAG_ANIMATED;
 }
 
+void ItemObj::fxExplosion(const vec3i &fxPos)
+{
+    soundPlay(SND_EXPLOSION, &fxPos);
+
+    if (level.models[ITEM_EXPLOSION].count >= 0) // no sprites in this level
+        return;
+
+    ItemObj* explosion = ItemObj::add(ITEM_EXPLOSION, room, fxPos, 0);
+
+    if (!explosion)
+        return;
+
+    explosion->timer = 2;
+    explosion->flags |= ITEM_FLAG_ANIMATED;
+}
+
 void ItemObj::fxSplash()
 {
     vec3i fxPos = pos;
@@ -1616,13 +1632,13 @@ ItemObj* ItemObj::init(Room* room)
         // INIT_ITEM( UNUSED_5              , ??? );
         INIT_ITEM( SCION_PICKUP_QUALOPEC , ScionPickup );
         INIT_ITEM( SCION_PICKUP_DROP     , Pickup );
-        INIT_ITEM( SCION_TARGET          , ViewTarget );
-        // INIT_ITEM( SCION_PICKUP_HOLDER   , ??? );
-        // INIT_ITEM( SCION_HOLDER          , ??? );
+        INIT_ITEM( SCION_TARGET          , ScionTarget );
+        INIT_ITEM( SCION_PICKUP_HOLDER   , ScionHolderPickup );
+        INIT_ITEM( SCION_HOLDER          , Object );
         // INIT_ITEM( UNUSED_6              , ??? );
         // INIT_ITEM( UNUSED_7              , ??? );
         // INIT_ITEM( INV_SCION             , ??? );
-        // INIT_ITEM( EXPLOSION             , ??? );
+        INIT_ITEM( EXPLOSION             , SpriteEffect );
         // INIT_ITEM( UNUSED_8              , ??? );
         INIT_ITEM( SPLASH                , SpriteEffect );
         // INIT_ITEM( UNUSED_9              , ??? );
@@ -1633,8 +1649,8 @@ ItemObj* ItemObj::init(Room* room)
         // INIT_ITEM( UNUSED_12             , ??? );
         INIT_ITEM( SMOKE                 , SpriteEffect );
         INIT_ITEM( CENTAUR_STATUE        , CentaurStatue );
-        // INIT_ITEM( CABIN                 , ??? );
-        // INIT_ITEM( MUTANT_EGG_SMALL      , ??? );
+        INIT_ITEM( CABIN                 , Cabin );
+        INIT_ITEM( MUTANT_EGG_SMALL      , MutantEgg );
         INIT_ITEM( RICOCHET              , SpriteEffect );
         INIT_ITEM( SPARKLES              , SpriteEffect );
         // INIT_ITEM( MUZZLE_FLASH          , ??? );
@@ -1651,10 +1667,10 @@ ItemObj* ItemObj::init(Room* room)
         INIT_ITEM( LAVA_EMITTER          , LavaEmitter );
         INIT_ITEM( FLAME                 , Flame );
         INIT_ITEM( FLAME_EMITTER         , FlameEmitter );
-        // INIT_ITEM( TRAP_LAVA             , ??? );
-        // INIT_ITEM( MUTANT_EGG_BIG        , ??? );
-        // INIT_ITEM( BOAT                  , ??? );
-        // INIT_ITEM( EARTHQUAKE            , ??? );
+        INIT_ITEM( TRAP_LAVA             , TrapLava );
+        INIT_ITEM( MUTANT_EGG_BIG        , MutantEgg );
+        INIT_ITEM( BOAT                  , Boat );
+        INIT_ITEM( EARTHQUAKE            , Earthquake );
         // INIT_ITEM( UNUSED_17             , ??? );
         // INIT_ITEM( UNUSED_18             , ??? );
         // INIT_ITEM( UNUSED_19             , ??? );

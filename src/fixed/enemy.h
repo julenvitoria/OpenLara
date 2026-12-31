@@ -3138,6 +3138,62 @@ struct Adam : Enemy
         }
     }
 
+    virtual void update()
+    {
+        if (extraE && health > 0 && (state == STATE_BORN || state == STATE_FALL))
+        {
+            updateFall();
+            return;
+        }
+
+        bool dead = (health <= 0) && (health != NOT_ENEMY);
+
+        Enemy::update();
+
+        if (!dead || health != NOT_ENEMY)
+            return;
+
+        // end of the death animation, it explodes and opens the way
+        // TODO flying mesh parts
+        soundPlay(SND_MUTANT_DEATH, &pos);
+
+        for (int32 i = 1; i < level.models[type].count; i += 5) {
+            fxBlood(pos + getJoint(i, _vec3i(0, 0, 0)), int16(rand_draw() - ANGLE_90) << 1, 64);
+        }
+        fxExplosion(pos + getJoint(1, _vec3i(0, 0, 0)));
+
+        flags &= ~ITEM_FLAG_STATUS;
+        flags |= ITEM_FLAG_STATUS_INVISIBLE;
+
+        checkHeavyTriggers(pos, room);
+    }
+
+    void updateFall() // out of the egg
+    {
+        if (state == STATE_BORN)
+        {
+            goalState = STATE_FALL;
+            flags |= ITEM_FLAG_GRAVITY;
+        }
+
+        animProcess();
+        updateRoom();
+
+        if (pos.y < roomFloor)
+            return;
+
+        pos.y = roomFloor;
+        vSpeed = 0;
+        hSpeed = 0;
+        flags &= ~ITEM_FLAG_GRAVITY;
+
+        if (state == STATE_FALL)
+        {
+            goalState = STATE_STOP;
+            shakeCameras(500);
+        }
+    }
+
     virtual int32 updateState()
     {
         if (health <= 0)
@@ -3145,6 +3201,15 @@ struct Adam : Enemy
 
         if (!tinfo.target || tinfo.target->health <= 0)
             return STATE_STOP;
+
+        // it turns to Lara by itself, even when it does not walk
+        tinfo.turn = 0;
+        if (state == STATE_STOP || state == STATE_WALK || state == STATE_TURN_LEFT || state == STATE_TURN_RIGHT)
+        {
+            if (abs(tinfo.angle) > MIN_ANGLE) {
+                tinfo.turn = X_CLAMP(tinfo.angle, -ANGLE(3), ANGLE(3));
+            }
+        }
 
         if (hitMask)
             tinfo.target->hit(DAMAGE_WALK, _vec3i(0, 0, 0), 0);

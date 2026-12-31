@@ -102,10 +102,15 @@ void Camera::updateCutscene()
     vec3i to = _vec3i(frame.target.x, frame.target.y, frame.target.z);
 
     anglesFromVector(to.x - from.x, to.y - from.y, to.z - from.z, angle.x, angle.y);
-    angle.y += laraItem->angle.y;
+
+    int32 angleY = laraItem->angle.y;
+    if (gLevelID == LVL_TR1_10B) {
+        angleY -= ANGLE_90; // the holder of the Scion
+    }
+    angle.y += angleY;
 
     int32 s, c;
-    sincos(laraItem->angle.y, s, c);
+    sincos(angleY, s, c);
     X_ROTXY(from.z, from.x, s, c);
 
     view.pos = target.pos + from;
