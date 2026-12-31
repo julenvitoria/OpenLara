@@ -996,7 +996,7 @@ struct Inventory
     {
         onOption();
 
-        if (lara->input & (IN_JUMP | IN_SELECT))
+        if ((lara->input & (IN_JUMP | IN_SELECT)) && (nextState == INV_STATE_NONE))
         {
             frameTarget = 0;
             nextState = INV_STATE_READY;
