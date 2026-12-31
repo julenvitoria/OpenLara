@@ -91,9 +91,7 @@ enum OptionID
 // video
     OPT_ID_GAMMA = 0,
     OPT_ID_FPS = 1,
-    OPT_ID_VSYNC = 2,
-// passport
-    OPT_ID_OK = 5
+    OPT_ID_VSYNC = 2
 };
 
 struct InvItem
@@ -829,7 +827,7 @@ struct Inventory
 
     void onPassport()
     {
-        if ((passportPage == PASSPORT_PAGE_SAVE_GAME) && (optionsCount > 0)) // error message
+        if ((passportPage == PASSPORT_PAGE_SAVE_GAME) && (optionsCount > 0)) // saved or error message
         {
             if (lara->isKeyHit(IN_ACTION) || lara->isKeyHit(IN_JUMP))
             {
@@ -877,21 +875,23 @@ struct Inventory
             
             if (passportPage == PASSPORT_PAGE_SAVE_GAME)
             {
-                if (!gameSave())
-                {
-                    optionsHeight = 4;
-                    optionsCount = 0;
-                    optionIndex = OPT_ID_OK;
-                    OPTION_SPACE();
+                bool saved = gameSave();
+
+                optionsHeight = 4;
+                optionsCount = 0;
+                OPTION_SPACE();
+                if (saved) {
+                    OPTION_TEXT(STR_HINT_SAVING_DONE);
+                } else {
                     OPTION_TEXT(STR_GBA_SAVE_WARNING_1);
                     OPTION_TEXT(STR_GBA_SAVE_WARNING_2);
                     OPTION_TEXT(STR_GBA_SAVE_WARNING_3);
-                    OPTION_SPACE();
-                    OPTION_BTN(STR_OK, 0);
-                } else {
-                    frameTarget = 0;
-                    nextState = INV_STATE_CLOSE;
                 }
+                OPTION_SPACE();
+                OPTION_BTN(STR_OK, 0);
+                optionIndex = optionsCount - 1;
+
+                soundPlay(saved ? SND_INV_PAGE : SND_NO, NULL);
             }
 
             if (passportPage == PASSPORT_PAGE_EXIT_TO_TITLE)
@@ -1539,7 +1539,9 @@ struct Inventory
 
                 if ((state == INV_STATE_SHOW) && (itemsList[itemIndex] == SLOT_PASSPORT))
                 {
-                    if ((page == INV_PAGE_OPTIONS) || (page == INV_PAGE_DEATH))
+                    bool message = (passportPage == PASSPORT_PAGE_SAVE_GAME) && (optionsCount > 0);
+
+                    if (!message && ((page == INV_PAGE_OPTIONS) || (page == INV_PAGE_DEATH)))
                     {
                         int32 len = getTextWidth(str);
                         if ((passportPage == PASSPORT_PAGE_LOAD_GAME) || (passportPage == PASSPORT_PAGE_SAVE_GAME)) {

@@ -10,9 +10,15 @@ const char* const STR_EN[STR_MAX] = { ""
     , "follow the project news:"
     , "discord.gg/EF8JaQB"
     , "t.me/openlara"
+#if defined(__GNW__)
+    , "GAME NOT SAVED!"
+    , "Check the SD card"
+    , "and its free space"
+#else
     , "No SRAM or FRAM"
     , "Saves will be lost"
     , "after GBA reboot!"
+#endif
 // help
     , "Loading..."
     , "%s@@@"
@@ -21,7 +27,11 @@ const char* const STR_EN[STR_MAX] = { ""
       "SECRETS %d of %d@@"
       "TIME TAKEN %s"
     , "Saving game..."
+#if defined(__GNW__)
+    , "Game saved!"
+#else
     , "Saving done!"
+#endif
     , "SAVING ERROR!"
     , "YES"
     , "NO"
