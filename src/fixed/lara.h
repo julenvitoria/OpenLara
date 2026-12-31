@@ -3603,7 +3603,7 @@ struct Lara : ItemObj
                 } else if (extraL->weaponState == WEAPON_STATE_READY) {
                     change = true;
                 }
-            } else if (input & IN_WEAPON) {
+            } else if (isKeyHit(IN_WEAPON)) { // once per press
                 change = true;
             }
         } else if (extraL->weaponState == WEAPON_STATE_READY) {
