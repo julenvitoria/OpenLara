@@ -1461,7 +1461,8 @@ void ItemObj::meshSwap(ItemType type, uint32 mask)
 
 ItemObj* ItemObj::init(Room* room)
 {
-    #define INIT_ITEM(type, className) case ITEM_##type : return new (this) className(room)
+    // the item is constructed in place, a bigger class would overwrite the next item (compile time check)
+    #define INIT_ITEM(type, className) case ITEM_##type : (void)sizeof(char[sizeof(className) == sizeof(ItemObj) ? 1 : -1]); return new (this) className(room)
 
     switch (type)
     {

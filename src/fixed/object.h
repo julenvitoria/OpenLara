@@ -721,9 +721,7 @@ struct PuzzleHole : Hole
 
 struct MidasHand : Object
 {
-    bool interaction;
-
-    MidasHand(Room* room) : Object(room), interaction(false)
+    MidasHand(Room* room) : Object(room)
     {
         activate();
     }
@@ -746,7 +744,6 @@ struct MidasHand : Object
         lara->meshSwap(ITEM_LARA_SPEC, 0xFFFFFFFF);
         lara->animSet(level.models[ITEM_LARA_SPEC].animIndex, true);
         lara->extraL->weaponState = WEAPON_STATE_BUSY;
-        interaction = false;
     }
 
     void applyGoldDeath(Lara* lara)
@@ -786,8 +783,8 @@ struct MidasHand : Object
             return;
         }
 
-        interaction = (d.x < 700 && d.z < 700) &&
-                      (lara->state == Lara::STATE_STOP);
+        bool interaction = (d.x < 700 && d.z < 700) &&
+                           (lara->state == Lara::STATE_STOP);
 
         if (!interaction)
             return;

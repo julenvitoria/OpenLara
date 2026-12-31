@@ -2118,13 +2118,27 @@ struct Human : Enemy
         STATE_FIRE
     };
 
-    int32 animDeath;
+    // items live in a fixed size array, so subclasses must not add any fields
+    Human(Room* room, int32 hp) : Enemy(room, hp, 100, 0, AGGRESSION_LVL_MAX) {}
 
-    Human(Room* room, int32 hp, int32 deathAnim = -1) : Enemy(room, hp, 100, 0, AGGRESSION_LVL_MAX), animDeath(deathAnim) {}
+    int32 getDeathAnim() const
+    {
+        switch (type)
+        {
+            case ITEM_LARSON : return 15;
+            case ITEM_PIERRE : return 12;
+            case ITEM_SKATER : return 13;
+            case ITEM_COWBOY : return 7;
+            case ITEM_MR_T   : return 14;
+        }
+        return -1;
+    }
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
         Enemy::hit(damage, point, soundId);
+
+        int32 animDeath = getDeathAnim();
 
         if (health <= 0 && animDeath >= 0) {
             animSet(level.models[type].animIndex + animDeath, true);
@@ -2568,7 +2582,7 @@ struct Larson : Human
 {
     enum { DAMAGE = 50 };
 
-    Larson(Room* room) : Human(room, 50, 15) {}
+    Larson(Room* room) : Human(room, 50) {}
 
     virtual int32 updateState()
     {
@@ -2665,7 +2679,7 @@ struct Pierre : Human
         DAMAGE = 25
     };
 
-    Pierre(Room* room) : Human(room, 70, 12) {}
+    Pierre(Room* room) : Human(room, 70) {}
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
@@ -2733,7 +2747,7 @@ struct Skater : Human
         STATE_DEATH = 5
     };
 
-    Skater(Room* room) : Human(room, 125, 13) {}
+    Skater(Room* room) : Human(room, 125) {}
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
@@ -2813,7 +2827,7 @@ struct Cowboy : Human
         DAMAGE = 70
     };
 
-    Cowboy(Room* room) : Human(room, 150, 7) {}
+    Cowboy(Room* room) : Human(room, 150) {}
 
     virtual void onDead()
     {
@@ -2904,7 +2918,7 @@ struct MrT : Human
         DAMAGE = 150
     };
 
-    MrT(Room* room) : Human(room, 200, 14)
+    MrT(Room* room) : Human(room, 200)
     {
         state = STATE_RUN;
     }
@@ -3005,7 +3019,7 @@ struct Natla : Human
         STATE_STAND = 11
     };
 
-    Natla(Room* room) : Human(room, 400, -1) {}
+    Natla(Room* room) : Human(room, 400) {}
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
