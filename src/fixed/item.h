@@ -562,6 +562,7 @@ ItemObj* ItemObj::add(ItemType type, Room* room, const vec3i &pos, int32 angleY)
     ItemObj::sFirstFree = item->nextItem;
 
     item->type = type;
+    item->flags = 0;
     item->pos = pos;
     item->angle.y = angleY;
     item->intensity = 128;
@@ -805,10 +806,11 @@ int32 ItemObj::getDrawBridgeFloor(int32 x, int32 z) const
     int32 dx = (pos.x >> 10) - (x >> 10);
     int32 dz = (pos.z >> 10) - (z >> 10);
 
-    if (((dx == 0) && ((dz == -1) || (dz == -2)) && (angle.y ==  ANGLE_0))   ||
-        ((dx == 0) && ((dz ==  1) || (dz ==  2)) && (angle.y ==  ANGLE_180)) ||
-        ((dz == 0) && ((dx == -1) || (dz == -2)) && (angle.y ==  ANGLE_90))  ||
-        ((dz == 0) && ((dx ==  1) || (dz ==  2)) && (angle.y == -ANGLE_90)))
+    // the bridge lies behind the item
+    if (((dx == 0) && ((dz ==  1) || (dz ==  2)) && (angle.y ==  ANGLE_0))   ||
+        ((dx == 0) && ((dz == -1) || (dz == -2)) && (angle.y ==  ANGLE_180)) ||
+        ((dz == 0) && ((dx ==  1) || (dx ==  2)) && (angle.y ==  ANGLE_90))  ||
+        ((dz == 0) && ((dx == -1) || (dx == -2)) && (angle.y == -ANGLE_90)))
     {
         return pos.y;
     }
@@ -1510,7 +1512,7 @@ ItemObj* ItemObj::init(Room* room)
         INIT_ITEM( TRAP_BOULDER          , TrapBoulder );
         INIT_ITEM( DART                  , Dart );
         INIT_ITEM( TRAP_DART_EMITTER     , TrapDartEmitter );
-        // INIT_ITEM( DRAWBRIDGE            , ??? );
+        INIT_ITEM( DRAWBRIDGE            , DrawBridge );
         INIT_ITEM( TRAP_SLAM             , TrapSlam );
         INIT_ITEM( TRAP_SWORD            , TrapSword );
         INIT_ITEM( HAMMER_HANDLE         , Hammer );
@@ -1630,7 +1632,7 @@ ItemObj* ItemObj::init(Room* room)
         INIT_ITEM( BLOOD                 , SpriteEffect );
         // INIT_ITEM( UNUSED_12             , ??? );
         INIT_ITEM( SMOKE                 , SpriteEffect );
-        // INIT_ITEM( CENTAUR_STATUE        , ??? );
+        INIT_ITEM( CENTAUR_STATUE        , CentaurStatue );
         // INIT_ITEM( CABIN                 , ??? );
         // INIT_ITEM( MUTANT_EGG_SMALL      , ??? );
         INIT_ITEM( RICOCHET              , SpriteEffect );

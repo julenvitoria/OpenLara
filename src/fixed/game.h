@@ -295,6 +295,33 @@ void resetLara(int32 index, int32 roomIndex, const vec3i &pos, int32 angleY)
     rooms[roomIndex].add(lara);
 }
 
+// enemies inside of statues, they are part of the saved game like any other item
+void createHiddenEnemies()
+{
+    int32 count = level.itemsCount;
+
+    for (int32 i = 0; i < count; i++)
+    {
+        const ItemObj* item = items + i;
+
+        if (item->type != ITEM_CENTAUR_STATUE)
+            continue;
+
+        ItemObj* enemy = ItemObj::add(ITEM_CENTAUR, item->room, item->pos, item->angle.y);
+
+        if (!enemy)
+            return;
+
+        ASSERT(enemy == items + level.itemsCount);
+        level.itemsCount++;
+
+        enemy->flags |= ITEM_FLAG_STATUS_INVISIBLE;
+        enemy->intensity = item->intensity;
+        enemy->animSet(level.models[ITEM_CENTAUR].animIndex + 7, true, 36);
+        enemy->goalState = enemy->state;
+    }
+}
+
 void gameLoadLevel(const void* data)
 {
     drawLevelFree();
@@ -359,6 +386,8 @@ void gameLoadLevel(const void* data)
 
             item->init(rooms + info->roomIndex);
         }
+
+        createHiddenEnemies();
 
         if (isCutsceneLevel())
         {

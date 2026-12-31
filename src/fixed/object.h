@@ -1604,6 +1604,29 @@ struct TrapCeiling : Object
     }
 };
 
+struct DrawBridge : Object
+{
+    enum {
+        STATE_UP,
+        STATE_DOWN
+    };
+
+    DrawBridge(Room* room) : Object(room) {}
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        if (state == STATE_UP) {
+            collideDefault(lara, cinfo);
+        }
+    }
+
+    virtual void update()
+    {
+        goalState = isActive() ? STATE_DOWN : STATE_UP;
+        animProcess();
+    }
+};
+
 struct TrapSlam : Object
 {
     enum {
@@ -1778,6 +1801,61 @@ void burnLara(Lara* lara)
         Flame::add(lara, rand_draw() * JOINT_MAX >> 15);
     }
 }
+
+// objects with an enemy inside, it waits hidden in the same place (see createHiddenEnemies)
+struct EnemyHolder : Object
+{
+    EnemyHolder(Room* room) : Object(room) {}
+
+    ItemObj* release()
+    {
+        for (int32 i = 0; i < level.itemsCount; i++)
+        {
+            ItemObj* item = items + i;
+
+            if ((item == this) || !(item->pos == pos))
+                continue;
+
+            if ((item->flags & (ITEM_FLAG_STATUS | ITEM_FLAG_ACTIVE)) != ITEM_FLAG_STATUS_INVISIBLE)
+                continue;
+
+            item->flags &= ~ITEM_FLAG_STATUS;
+            item->flags |= ITEM_FLAG_STATUS_ACTIVE | ITEM_FLAG_MASK;
+            item->activate();
+            return item;
+        }
+
+        return NULL;
+    }
+};
+
+struct CentaurStatue : EnemyHolder
+{
+    CentaurStatue(Room* room) : EnemyHolder(room) {}
+
+    virtual void update()
+    {
+        vec3i d = getLara(pos)->pos - pos;
+
+        if (X_MAX(abs(d.x), X_MAX(abs(d.y), abs(d.z))) >= 3584)
+            return;
+
+        if (X_SQR(d.x >> 4) + X_SQR(d.y >> 4) + X_SQR(d.z >> 4) >= X_SQR(3584 >> 4))
+            return;
+
+        // TODO flying mesh parts
+        soundPlay(SND_EXPLOSION, &pos);
+        for (int32 i = 1; i < level.models[type].count; i += 3) {
+            fxSmoke(pos + getJoint(i, _vec3i(0, 0, 0)));
+        }
+
+        deactivate();
+        flags |= ITEM_FLAG_STATUS_INVISIBLE;
+        flags &= ~ITEM_FLAG_COLLISION;
+
+        release();
+    }
+};
 
 struct TrapSword : Object
 {
