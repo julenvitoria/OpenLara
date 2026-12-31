@@ -376,9 +376,11 @@ void ItemObj::animCmd(bool fx, const Anim* anim)
                             break;
                         }
 
-                    /*
-                        case FX_FLOOR_SHAKE    : ASSERT(false);
-                    */
+                        case FX_FLOOR_SHAKE :
+                        {
+                            shakeFloor(pos);
+                            break;
+                        }
 
                         case FX_LARA_NORMAL :
                         {

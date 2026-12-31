@@ -602,6 +602,14 @@ void Room::modify()
 //#endif
 }
 
+// the pair is fixed by the level data, contents of both rooms are swapped by flipRooms
+Room* Room::getAlternate() const
+{
+    uint32 index = level.roomsInfo[this - rooms].alternateRoom;
+
+    return (index == NO_ROOM) ? NULL : (rooms + index);
+}
+
 void Room::add(ItemObj* item)
 {
     ASSERT(item && item->nextItem == NULL);
@@ -908,6 +916,9 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
     ItemObj* switchItem = NULL;
     ItemObj* cameraItem = NULL;
 
+    bool needFlip = false;
+    EffectType effect = FX_NONE;
+
     Camera* camera = lara ? &lara->extraL->camera : &playersExtra[0].camera;
 
     if (camera->mode != CAMERA_MODE_OBJECT) {
@@ -1070,16 +1081,43 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
                 break;
 
             case TRIGGER_ACTION_FLIP:
-                // TODO flipmap
+            {
+                ASSERT(FD_ARGS(triggerCmd) < MAX_FLIPMAPS);
+                uint8 &flags = gSaveGame.flipmaps[FD_ARGS(triggerCmd)];
+
+                if (flags & FLIPMAP_FLAG_ONCE)
+                    break;
+
+                if (FD_TRIGGER_TYPE(cmd) == TRIGGER_TYPE_SWITCH) {
+                    flags ^= FD_MASK(data);
+                } else {
+                    flags |= FD_MASK(data);
+                }
+
+                bool active = (flags & FLIPMAP_FLAG_MASK) == FLIPMAP_FLAG_MASK;
+
+                if (active && FD_ONCE(data)) {
+                    flags |= FLIPMAP_FLAG_ONCE;
+                }
+
+                if (active != (gSaveGame.flipped != 0)) {
+                    needFlip = true;
+                }
                 break;
+            }
 
             case TRIGGER_ACTION_FLIP_ON:
-                // TODO flipmap
-                break;
-
             case TRIGGER_ACTION_FLIP_OFF:
-                // TODO flipmap
+            {
+                ASSERT(FD_ARGS(triggerCmd) < MAX_FLIPMAPS);
+                uint8 flags = gSaveGame.flipmaps[FD_ARGS(triggerCmd)];
+                bool flip = (FD_ACTION(triggerCmd) == TRIGGER_ACTION_FLIP_ON);
+
+                if (((flags & FLIPMAP_FLAG_MASK) == FLIPMAP_FLAG_MASK) && (flip != (gSaveGame.flipped != 0))) {
+                    needFlip = true;
+                }
                 break;
+            }
 
             case TRIGGER_ACTION_CAMERA_TARGET:
             {
@@ -1122,7 +1160,7 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
             }
 
             case TRIGGER_ACTION_EFFECT:
-                // TODO effect
+                effect = EffectType(FD_ARGS(triggerCmd));
                 break;
 
             case TRIGGER_ACTION_SECRET:
@@ -1154,6 +1192,12 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
     if (cameraItem && (camera->mode == CAMERA_MODE_FIXED || camera->mode == CAMERA_MODE_OBJECT))
     {
         camera->lookAtItem = cameraItem;
+    }
+
+    if (needFlip)
+    {
+        flipRooms();
+        setLevelEffect(effect);
     }
 }
 

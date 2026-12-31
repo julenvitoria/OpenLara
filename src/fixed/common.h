@@ -981,6 +981,7 @@ struct Room {
 
     void modify();
     void reset();
+    Room* getAlternate() const;
 
     void add(ItemObj* item);
     void remove(ItemObj* item);
@@ -1429,6 +1430,7 @@ struct Camera {
 
     bool lastFixed;
     bool center;
+    int16 shake;
 
     void initCinematic();
     void updateCinematic();
@@ -1447,6 +1449,8 @@ struct Camera {
     void lookAt(int32 offset);
     void update();
     void toCombat();
+    void addShake(int32 value);
+    void applyView();
 };
 
 enum ZoneType
@@ -1781,8 +1785,12 @@ struct ItemObj
 #define TRACK_FLAG_ONCE     32
 #define TRACK_FLAG_MASK     31
 
-#define SAVEGAME_VER    2
+#define SAVEGAME_VER    3
 #define SAVEGAME_SIZE   (8 * 1024)  // 8k EWRAM
+
+#define MAX_FLIPMAPS            10
+#define FLIPMAP_FLAG_ONCE       (1 << 5)
+#define FLIPMAP_FLAG_MASK       ITEM_FLAGS_MASK_ALL
 
 struct SaveGame
 {
@@ -1801,6 +1809,8 @@ struct SaveGame
     uint16 ammoUsed;
     uint16 kills;
     uint16 flipped;
+    uint8  flipmaps[MAX_FLIPMAPS];
+    uint8  _pad[2];
     uint8  tracks[64];
     uint16 invSlots[64];
 };
@@ -1912,9 +1922,9 @@ enum EffectType
     FX_FINISH_LEVEL   ,
     FX_EARTHQUAKE     ,
     FX_FLOOD          ,
-    FX_UNK1           ,
+    FX_RAISING_BLOCK  ,
     FX_STAIRS2SLOPE   ,
-    FX_UNK3           ,
+    FX_DROP_SAND      ,
     FX_UNK4           ,
     FX_EXPLOSION      ,
     FX_LARA_HANDSFREE ,
@@ -1939,6 +1949,7 @@ enum EffectType
     FX_ASSAULT_FINISH ,
     FX_FOOTPRINT      ,
 // specific
+    FX_CHAIN_BLOCK    = 15, // TR1
     FX_TR1_FLICKER    = 16
 };
 
@@ -2003,6 +2014,8 @@ enum SoundID
     SND_INV_PAGE        = 115,
     SND_HEALTH          = 116,
         
+    SND_RAISING_BLOCK   = 117,
+    SND_DROP_SAND       = 118,
     SND_STAIRS2SLOPE    = 119,
 
     SND_NATLA_SHOT      = 123,
@@ -2019,6 +2032,7 @@ enum SoundID
     SND_TNT             = 170,
     SND_MUTANT_DEATH    = 171,
     SND_SECRET          = 173,
+    SND_CHAIN_BLOCK     = 173, // TR1
 
     SND_HELICOPTER      = 297,
 
@@ -2917,6 +2931,10 @@ void calcLightingDynamic(const Room* room, const vec3i &point);
 void calcLightingStatic(int32 intensity);
 
 void checkTrigger(const FloorData* fd, ItemObj* lara);
+void flipRooms();
+void setLevelEffect(EffectType effect);
+void updateLevelEffect();
+void shakeFloor(const vec3i &pos);
 void checkHeavyTriggers(const vec3i &pos, Room* room);
 void readLevel(const uint8 *data);
 bool trace(const Location &from, Location &to, bool accurate);

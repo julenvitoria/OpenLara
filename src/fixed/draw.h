@@ -862,8 +862,9 @@ void drawCinematicRooms()
 
     for (int32 i = 0; i < level.roomsCount; i++)
     {
-        if (rooms[i].info->alternateRoom != NO_ROOM) {
-            rooms[rooms[i].info->alternateRoom].clip.x0 = 0xFFFF;
+        Room* alternate = rooms[i].getAlternate();
+        if (alternate) {
+            alternate->clip.x0 = 0xFFFF;
         }
     }
 

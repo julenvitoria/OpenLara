@@ -29,6 +29,164 @@ void nextLevel(LevelID next)
     gNextLevel = next;
 }
 
+EWRAM_DATA EffectType gLevelEffect = FX_NONE;
+EWRAM_DATA int32 gLevelEffectTimer = 0;
+
+void shakeCameras(int32 value)
+{
+    for (int32 i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (players[i]) {
+            players[i]->extraL->camera.addShake(value);
+        }
+    }
+}
+
+// shake depends on the distance to the camera
+void shakeFloor(const vec3i &pos)
+{
+    const int32 maxDist = 16 * 1024;
+
+    for (int32 i = 0; i < MAX_PLAYERS; i++)
+    {
+        if (!players[i])
+            continue;
+
+        Camera &camera = players[i]->extraL->camera;
+
+        vec3i d = pos - camera.view.pos;
+
+        if (abs(d.x) >= maxDist || abs(d.y) >= maxDist || abs(d.z) >= maxDist)
+            continue;
+
+        d.x >>= 4;
+        d.y >>= 4;
+        d.z >>= 4;
+
+        int32 distQ = X_SQR(d.x) + X_SQR(d.y) + X_SQR(d.z);
+        int32 maxDistQ = X_SQR(maxDist >> 4);
+
+        if (distQ < maxDistQ) {
+            camera.addShake(100 * ((maxDistQ - distQ) >> 8) / (maxDistQ >> 8));
+        }
+    }
+}
+
+void setLevelEffect(EffectType effect)
+{
+    if (effect == FX_NONE)
+        return;
+
+    gLevelEffect = effect;
+    gLevelEffectTimer = 0;
+}
+
+// 30 updates per second, timings from the original game
+void updateLevelEffect()
+{
+    if (gLevelEffect == FX_NONE)
+        return;
+
+    int32 timer = gLevelEffectTimer++;
+    bool stop = false;
+
+    switch (int32(gLevelEffect))
+    {
+        case FX_EARTHQUAKE:
+        {
+            switch (timer)
+            {
+                case 0  : soundPlay(SND_ROCK, NULL); shakeCameras(250); break;
+                case 3  : soundPlay(SND_STOMP, NULL); break;
+                case 20 :
+                case 50 : soundPlay(SND_BOULDER, NULL); shakeCameras(100); break;
+                case 35 : soundPlay(SND_ROCK, NULL); break;
+                case 70 : soundPlay(SND_BOULDER, NULL); shakeCameras(100); stop = true; break;
+            }
+            break;
+        }
+
+        case FX_FLOOD:
+        {
+            if (timer > 30 * 4 || !players[0])
+            {
+                soundStop(SND_FLOOD);
+                stop = true;
+                break;
+            }
+
+            // fade in and fade out by the distance
+            vec3i pos = players[0]->extraL->camera.target.pos;
+            pos.y += (timer < 30) ? ((30 - timer) * 100) : ((timer - 30) * 100);
+            soundPlay(SND_FLOOD, &pos);
+            break;
+        }
+
+        case FX_RAISING_BLOCK:
+        {
+            if (timer == 0) {
+                soundPlay(SND_RAISING_BLOCK, NULL);
+            }
+            stop = true;
+            break;
+        }
+
+        case FX_STAIRS2SLOPE:
+        {
+            if (timer == 5) {
+                soundPlay(SND_STAIRS2SLOPE, NULL);
+                stop = true;
+            }
+            break;
+        }
+
+        case FX_DROP_SAND:
+        {
+            if (timer == 0) {
+                soundPlay(SND_DROP_SAND, NULL);
+            }
+            stop = true;
+            break;
+        }
+
+        case FX_EXPLOSION:
+        {
+            soundPlay(SND_TNT, NULL);
+            shakeCameras(75);
+            stop = true;
+            break;
+        }
+
+        case FX_CHAIN_BLOCK:
+        {
+            if (timer == 0) {
+                soundPlay(SND_CHAIN_BLOCK, NULL);
+            } else if (timer == 55) {
+                soundPlay(SND_SPLASH, NULL);
+                stop = true;
+            }
+            break;
+        }
+
+        case FX_TR1_FLICKER:
+        {
+            if (timer == 90 || timer == 92 || timer == 105 || timer == 107) {
+                flipRooms();
+            } else if (timer == 125) {
+                flipRooms();
+                stop = true;
+            }
+            break;
+        }
+
+        default: stop = true;
+    }
+
+    if (stop) {
+        gLevelEffect = FX_NONE;
+    }
+}
+
 bool gameSave()
 {
     gSaveGame.version = SAVEGAME_VER;
@@ -62,6 +220,9 @@ bool gameLoad()
     SaveGame tmp = gSaveGame;
     gLevelID = (LevelID)gSaveGame.level;
     startLevel(gLevelID);
+    if (tmp.flipped != gSaveGame.flipped) {
+        flipRooms(); // before the items, blocks change the floor
+    }
     gSaveGame = tmp;
 
     inventory.setSlots(gSaveGame.invSlots);
@@ -145,6 +306,7 @@ void gameLoadLevel(const void* data)
     ItemObj::sFirstFree = NULL;
 
     gCurTrack = -1;
+    gLevelEffect = FX_NONE;
 
     readLevel((uint8*)data);
 
@@ -299,6 +461,8 @@ void startLevel(LevelID id)
 
 void updateItems()
 {
+    updateLevelEffect();
+
     ItemObj* item = ItemObj::sFirstActive;
     while (item)
     {

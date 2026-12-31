@@ -272,9 +272,14 @@ struct Door : Object
         nextPos.x = pos.x + (nextPos.x << 10);
         nextPos.z = pos.z + (nextPos.z << 10);
 
-        setDoorState(close, false, room, nextPos.x, nextPos.z); // use the sector behind the door
+        // use the sector behind the door
+        setDoorState(close, false, room, nextPos.x, nextPos.z);
 
-        // TODO flip rooms
+        // keep the same state for the other version of the room
+        Room* alternate = room->getAlternate();
+        if (alternate) {
+            setDoorState(close, false, alternate, nextPos.x, nextPos.z);
+        }
     }
 
     void setDoorState(bool close, bool behind, Room* room, int32 x, int32 z)
@@ -304,6 +309,11 @@ struct Door : Object
 
         if (!behind && nextRoom) {
             setDoorState(close, true, nextRoom, pos.x, pos.z); // use sector from item pos
+
+            nextRoom = nextRoom->getAlternate();
+            if (nextRoom) {
+                setDoorState(close, true, nextRoom, pos.x, pos.z);
+            }
         }
     }
 };
@@ -1194,7 +1204,8 @@ struct Block : Object
             flags &= ~(ITEM_FLAG_GRAVITY | ITEM_FLAG_STATUS);
             flags |= ITEM_FLAG_STATUS_INACTIVE;
             pos.y = roomFloor;
-            // TODO EarthQuake + playSound 70 (Thor room)
+            shakeFloor(pos);
+            soundPlay(SND_BOULDER, &pos);
         }
 
         if ((flags & ITEM_FLAG_STATUS) == ITEM_FLAG_STATUS_INACTIVE)
@@ -1223,5 +1234,62 @@ struct Block : Object
         return data;
     }
 };
+
+// movable objects change the floor of the room, so move them to another version of the room
+void blocksUpdateFloor(Room* room, bool raise)
+{
+    ItemObj* item = room->firstItem;
+
+    while (item)
+    {
+        switch (item->type)
+        {
+            case ITEM_BLOCK_1:
+            case ITEM_BLOCK_2:
+            case ITEM_BLOCK_3:
+            case ITEM_BLOCK_4:
+            {
+                uint32 status = item->flags & ITEM_FLAG_STATUS;
+
+                if ((status != ITEM_FLAG_STATUS_INVISIBLE) && (status != ITEM_FLAG_STATUS_ACTIVE)) {
+                    ((Block*)item)->updateFloor(raise ? -1024 : 1024);
+                }
+                break;
+            }
+        }
+        item = item->nextItem;
+    }
+}
+
+void flipRooms()
+{
+    for (int32 i = 0; i < level.roomsCount; i++)
+    {
+        Room* room = rooms + i;
+        Room* alternate = room->getAlternate();
+
+        if (!alternate)
+            continue;
+
+        blocksUpdateFloor(room, false);
+
+        // items stay in the original room, geometry and collision are swapped
+        const RoomInfo* info = room->info;
+        const Sector* sectors = room->sectors;
+        RoomData data = room->data;
+
+        room->info = alternate->info;
+        room->sectors = alternate->sectors;
+        room->data = alternate->data;
+
+        alternate->info = info;
+        alternate->sectors = sectors;
+        alternate->data = data;
+
+        blocksUpdateFloor(room, true);
+    }
+
+    gSaveGame.flipped ^= 1;
+}
 
 #endif

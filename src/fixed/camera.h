@@ -33,7 +33,7 @@ void Camera::initCinematic()
             break;
         case LVL_TR1_CUT_3:
             gCinematicCamera.targetAngle.y = ANGLE_90;
-            //level.flip();
+            flipRooms();
             break;
         case LVL_TR1_CUT_4:
             gCinematicCamera.targetAngle.y = ANGLE_90;
@@ -91,6 +91,7 @@ void Camera::init(ItemObj* lara)
     view = target;
     view.pos.z -= 100;
 
+    shake = 0;
     targetDist = CAM_DIST_FOLLOW;
     targetAngle = _vec3s(0, 0, 0);
     angle = _vec3s(0, 0, 0);
@@ -442,6 +443,27 @@ void Camera::lookAt(int32 offset)
     mode = CAMERA_MODE_LOOK;
 }
 
+// strongest shake wins, the value is a max offset of the camera in units
+void Camera::addShake(int32 value)
+{
+    if (value > shake) {
+        shake = value;
+    }
+}
+
+void Camera::applyView()
+{
+    vec3i pos = view.pos;
+
+    if (shake > 0)
+    {
+        pos.y += ((rand_draw() - 0x4000) * shake) >> 15;
+        shake -= 5;
+    }
+
+    matrixSetView(pos, angle.x, angle.y);
+}
+
 void Camera::update()
 {
 #if defined(__GNW__) || defined(HOST_BUILD)
@@ -454,7 +476,7 @@ void Camera::update()
     if (mode == CAMERA_MODE_FREE)
     {
         updateFree();
-        matrixSetView(view.pos, angle.x, angle.y);
+        applyView();
         return;
     }
 
@@ -558,7 +580,7 @@ void Camera::update()
     vec3i dir = target.pos - view.pos;
     anglesFromVector(dir.x, dir.y, dir.z, angle.x, angle.y);
 
-    matrixSetView(view.pos, angle.x, angle.y);
+    applyView();
 
 #if defined(__GNW__) || defined(HOST_BUILD)
     if (gCamDbgFrame < 120) {
