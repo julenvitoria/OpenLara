@@ -1512,11 +1512,11 @@ ItemObj* ItemObj::init(Room* room)
         INIT_ITEM( TRAP_DART_EMITTER     , TrapDartEmitter );
         // INIT_ITEM( DRAWBRIDGE            , ??? );
         // INIT_ITEM( TRAP_SLAM             , ??? );
-        // INIT_ITEM( TRAP_SWORD            , ??? );
-        // INIT_ITEM( HAMMER_HANDLE         , ??? );
+        INIT_ITEM( TRAP_SWORD            , TrapSword );
+        INIT_ITEM( HAMMER_HANDLE         , Hammer );
         // INIT_ITEM( HAMMER_BLOCK          , ??? );
-        // INIT_ITEM( LIGHTNING             , ??? );
-        // INIT_ITEM( MOVING_OBJECT         , ??? );
+        INIT_ITEM( LIGHTNING             , Lightning );
+        INIT_ITEM( MOVING_OBJECT         , MovingObject );
         INIT_ITEM( BLOCK_1               , Block );
         INIT_ITEM( BLOCK_2               , Block );
         INIT_ITEM( BLOCK_3               , Block );

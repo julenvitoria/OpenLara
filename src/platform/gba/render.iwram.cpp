@@ -923,6 +923,97 @@ void renderMesh(const Mesh* mesh)
     gVerticesBase += vCount;
 }
 
+#ifdef __GNW__
+// jagged flat colored line between two points of the world
+void renderLightning(const vec3i &from, const vec3i &to, int32 color)
+{
+    enum { SEGMENTS = 8, POINTS = SEGMENTS + 1 };
+
+    if (gVerticesBase - gVertices + POINTS * 2 > MAX_VERTICES)
+        return;
+
+    if (gFacesBase - gFaces + SEGMENTS > MAX_FACES)
+        return;
+
+    vec3i d = to - from;
+    MeshVertex p[POINTS];
+
+    for (int32 i = 0; i < POINTS; i++)
+    {
+        int32 x = d.x * i / SEGMENTS;
+        int32 y = d.y * i / SEGMENTS;
+        int32 z = d.z * i / SEGMENTS;
+
+        if (i > 0 && i < SEGMENTS)
+        {
+            x += (rand_draw() - 0x4000) >> 7;
+            y += (rand_draw() - 0x4000) >> 7;
+            z += (rand_draw() - 0x4000) >> 7;
+        }
+
+        p[i].x = x >> MESH_SHIFT;
+        p[i].y = y >> MESH_SHIFT;
+        p[i].z = z >> MESH_SHIFT;
+    }
+
+    Vertex* v = gVerticesBase;
+
+    matrixPush();
+    matrixTranslateAbs(from.x, from.y, from.z);
+    transformMesh(p, POINTS, 0);
+    matrixPop();
+
+    bool wide = abs(v[SEGMENTS].x - v[0].x) > abs(v[SEGMENTS].y - v[0].y);
+
+    // two vertices per point: v[i] and v[POINTS + i]
+    for (int32 i = 0; i < POINTS; i++)
+    {
+        int32 size = 1 + (16 * (FRAME_WIDTH >> 1)) / X_MAX(v[i].z, 64); // @DIV
+
+        v[i].g = 0; // full bright
+        v[POINTS + i] = v[i];
+
+        if (wide) {
+            v[i].y -= size;
+            v[POINTS + i].y += size;
+        } else {
+            v[i].x -= size;
+            v[POINTS + i].x += size;
+        }
+    }
+
+    for (int32 i = 0; i < SEGMENTS; i++)
+    {
+        const Vertex* v0 = v + i;
+        const Vertex* v1 = v0 + POINTS;
+        const Vertex* v2 = v1 + 1;
+        const Vertex* v3 = v0 + 1;
+
+        if ((v0->clip | v3->clip) & CLIP_PLANE)
+            continue;
+
+        if (checkBackface(v0, v1, v2) || checkBackface(v0, v2, v3))
+        {
+            const Vertex* tmp = v1;
+            v1 = v3;
+            v3 = tmp;
+
+            if (checkBackface(v0, v1, v2) || checkBackface(v0, v2, v3))
+                continue;
+        }
+
+        Face* f = faceAdd((v0->z + v2->z) >> (1 + OT_SHIFT));
+        f->flags = (FACE_TYPE_F << FACE_TYPE_SHIFT) | FACE_CLIPPED | color;
+        f->indices[0] = v0 - gVertices;
+        f->indices[1] = v1 - gVertices;
+        f->indices[2] = v2 - gVertices;
+        f->indices[3] = v3 - gVertices;
+    }
+
+    gVerticesBase += POINTS * 2;
+}
+#endif
+
 void renderShadow(int32 x, int32 z, int32 sx, int32 sz)
 {
     if (gVerticesBase - gVertices + 8 > MAX_VERTICES) {

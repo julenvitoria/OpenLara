@@ -2914,6 +2914,9 @@ void clear();
 void renderRoom(Room* room);
 void renderMesh(const Mesh* mesh);
 void renderShadow(int32 x, int32 z, int32 sx, int32 sz);
+#ifdef __GNW__
+void renderLightning(const vec3i &from, const vec3i &to, int32 color);
+#endif
 void renderSprite(int32 vx, int32 vy, int32 vz, int32 vg, int32 index);
 void renderGlyph(int32 vx, int32 vy, int32 index);
 void renderFill(int32 x, int32 y, int32 width, int32 height, int32 shade, int32 z);

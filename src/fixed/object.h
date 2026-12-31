@@ -1260,6 +1260,24 @@ struct ScionPickup : Pickup
         }
     }
 };
+void sectorUpdateFloor(Room* room, const vec3i &pos, int32 offset)
+{
+    room->modify();
+    
+    Sector* sector = (Sector*)room->getSector(pos.x, pos.z);
+
+    if (sector->floor == NO_FLOOR) {
+        sector->floor = sector->ceiling + (offset >> 8); 
+    } else {
+        sector->floor += (offset >> 8);
+        if (sector->floor == sector->ceiling) {
+            sector->floor = NO_FLOOR;
+        }
+    }
+
+    // TODO modify level.boxes
+}
+
 struct Block : Object
 {
     enum {
@@ -1278,20 +1296,7 @@ struct Block : Object
 
     void updateFloor(int32 offset)
     {
-        room->modify();
-        
-        Sector* sector = (Sector*)room->getSector(pos.x, pos.z);
-
-        if (sector->floor == NO_FLOOR) {
-            sector->floor = sector->ceiling + (offset >> 8); 
-        } else {
-            sector->floor += (offset >> 8);
-            if (sector->floor == sector->ceiling) {
-                sector->floor = NO_FLOOR;
-            }
-        }
-
-        // TODO modify level.boxes
+        sectorUpdateFloor(room, pos, offset);
     }
 
     bool checkBlocking()
@@ -1599,6 +1604,333 @@ struct TrapCeiling : Object
     }
 };
 
+struct TrapSword : Object
+{
+    // state, nextState: speed to the target along x and z
+    // goalState: rotation speed
+    TrapSword(Room* room) : Object(room)
+    {
+        angle.y = rand_logic() << 1;
+        goalState = (rand_logic() - 0x4000) >> 7;
+        state = nextState = 0;
+        flags |= ITEM_FLAG_SHADOW;
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        if (!(flags & ITEM_FLAG_GRAVITY))
+        {
+            collideDefault(lara, cinfo);
+            return;
+        }
+
+        if (!collideBounds(lara, cinfo))
+            return;
+
+        lara->hit(100, pos, 0);
+
+        vec3i offsetPos = _vec3i((rand_logic() - 0x4000) >> 8, -256 - (rand_logic() >> 6), (rand_logic() - 0x4000) >> 8);
+        lara->fxBlood(lara->pos + offsetPos, lara->angle.y, lara->hSpeed);
+    }
+
+    virtual void update()
+    {
+        angle.y += int8(goalState) << 3;
+
+        if (!(flags & ITEM_FLAG_GRAVITY))
+        {
+            vec3i d = getLara(pos)->pos - pos;
+
+            if (d.y <= 0 || d.y >= 3072 || abs(d.x) > 1536 || abs(d.z) > 1536)
+                return;
+
+            state = d.x >> 5;
+            nextState = d.z >> 5;
+            vSpeed = 50;
+            flags |= ITEM_FLAG_GRAVITY;
+            return;
+        }
+
+        vSpeed += (vSpeed < 128) ? 6 : 1;
+        pos.x += int8(state);
+        pos.y += vSpeed;
+        pos.z += int8(nextState);
+
+        updateRoom();
+
+        if (pos.y > roomFloor)
+        {
+            soundPlay(SND_SWORD, &pos);
+            pos.y = roomFloor + 10;
+            vSpeed = 0;
+            flags &= ~(ITEM_FLAG_GRAVITY | ITEM_FLAG_STATUS);
+            flags |= ITEM_FLAG_STATUS_INACTIVE;
+            deactivate();
+        }
+    }
+};
+
+struct MovingObject : Object
+{
+    enum {
+        STATE_CLOSE,
+        STATE_OPEN
+    };
+
+    MovingObject(Room* room) : Object(room) {}
+
+    virtual void update()
+    {
+        goalState = isActive() ? STATE_OPEN : STATE_CLOSE;
+        animProcess();
+        updateRoom();
+    }
+};
+
+// handle and head (ITEM_HAMMER_BLOCK) of the Thor's hammer in one item
+struct Hammer : Object
+{
+    enum {
+        STATE_IDLE,
+        STATE_START,
+        STATE_FALL,
+        STATE_DOWN
+    };
+
+    Hammer(Room* room) : Object(room) {}
+
+    vec3i getHeadPos() const
+    {
+        int32 s, c;
+        sincos(angle.y, s, c);
+        return _vec3i(pos.x + (3 * s >> 4), pos.y, pos.z + (3 * c >> 4)); // 3072 units
+    }
+
+    void setHead(bool head)
+    {
+        int32 index = animIndex - level.models[type].animIndex;
+        type = head ? ITEM_HAMMER_BLOCK : ITEM_HAMMER_HANDLE;
+        animIndex = level.models[type].animIndex + index;
+    }
+
+    // the head on the floor is solid
+    void updateFloor(int32 offset)
+    {
+        vec3i p = getHeadPos();
+        sectorUpdateFloor(room->getRoom(p.x, p.y, p.z), p, offset);
+    }
+
+    bool isDown() const
+    {
+        return (state == STATE_DOWN) && ((flags & ITEM_FLAG_STATUS) == ITEM_FLAG_STATUS_INACTIVE);
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo)
+    {
+        collideDefault(lara, cinfo);
+
+        if (state != STATE_FALL)
+        {
+            setHead(true);
+            collideDefault(lara, cinfo);
+            setHead(false);
+        }
+    }
+
+    virtual void draw()
+    {
+        Object::draw();
+        setHead(true);
+        Object::draw();
+        setHead(false);
+    }
+
+    virtual void update()
+    {
+        switch (state)
+        {
+            case STATE_IDLE:
+                if (!isActive())
+                {
+                    deactivate();
+                    flags &= ~ITEM_FLAG_STATUS;
+                    return;
+                }
+                goalState = STATE_START;
+                break;
+            case STATE_START:
+                goalState = isActive() ? STATE_FALL : STATE_IDLE;
+                break;
+            case STATE_FALL:
+            {
+                if (frameIndex - level.anims[animIndex].frameBegin <= 30)
+                    break;
+
+                Lara* lara = getLara(pos);
+                vec3i d = getHeadPos() - lara->pos;
+
+                if (lara->health > 0 && abs(d.x) < 520 && abs(d.z) < 520)
+                {
+                    lara->hit(LARA_MAX_HEALTH, pos, 0);
+                    lara->pos.y = pos.y;
+                    lara->flags &= ~ITEM_FLAG_GRAVITY;
+                    lara->animSet(Lara::ANIM_DEATH_BOULDER, true, 0);
+                    lara->goalState = lara->state;
+                }
+                break;
+            }
+            case STATE_DOWN:
+            {
+                vec3i p = getHeadPos();
+                checkHeavyTriggers(p, room->getRoom(p.x, p.y, p.z));
+
+                if (getLara(pos)->health > 0) {
+                    updateFloor(-2048);
+                }
+
+                deactivate();
+                flags &= ~ITEM_FLAG_STATUS;
+                flags |= ITEM_FLAG_STATUS_INACTIVE;
+                return;
+            }
+        }
+
+        animProcess();
+    }
+
+    virtual uint8* load(uint8* data)
+    {
+        if (isDown()) {
+            updateFloor(2048);
+        }
+
+        data = ItemObj::load(data);
+
+        if (isDown()) {
+            updateFloor(-2048);
+        }
+
+        return data;
+    }
+};
+
+struct Lightning : Object
+{
+    // state: flash is on, nextState: joint of the target (0 is Lara)
+    // hSpeed: frames to the next change
+    Lightning(Room* room) : Object(room)
+    {
+        state = nextState = 0;
+        hSpeed = 0;
+    }
+
+    bool hasTargets() const
+    {
+        return level.models[type].count > 1; // LEVEL4 has, LEVEL10C not
+    }
+
+    void setFlash(bool flash)
+    {
+        state = flash;
+
+        if (flash != (gSaveGame.flipped != 0)) {
+            flipRooms();
+        }
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo) {}
+
+    virtual void update()
+    {
+        if (!isActive())
+        {
+            setFlash(false);
+            hSpeed = 0;
+            deactivate();
+            flags &= ~ITEM_FLAG_STATUS;
+            return;
+        }
+
+        if (--hSpeed > 0)
+            return;
+
+        soundPlay(SND_LIGHTNING, &pos);
+
+        if (state)
+        {
+            setFlash(false);
+            hSpeed = 35 + (rand_logic() * 45 >> 15);
+            return;
+        }
+
+        setFlash(true);
+        hSpeed = 20;
+
+        Lara* lara = getLara(pos);
+        vec3i d = lara->pos - pos;
+        int32 radius = (hasTargets() ? 2560 : 1024) >> 4;
+
+        d.x >>= 4;
+        d.y >>= 4;
+        d.z >>= 4;
+
+        if (X_SQR(d.x) + X_SQR(d.y) + X_SQR(d.z) < X_SQR(radius)) {
+            nextState = 0;
+            lara->hit(400, pos, 0);
+        } else {
+            nextState = 1 + (rand_logic() * 5 >> 15);
+        }
+    }
+
+    virtual void draw()
+    {
+        Object::draw();
+
+    #ifdef __GNW__
+        if (!state)
+            return;
+
+        // brightest color of the level
+        int32 color = 0;
+        int32 maxValue = -1;
+        for (int32 i = 1; i < 256; i++)
+        {
+            int32 c = level.palette[i];
+            int32 value = (c & 31) + ((c >> 5) & 31) + ((c >> 10) & 31);
+            if (value > maxValue)
+            {
+                maxValue = value;
+                color = i;
+            }
+        }
+
+        vec3i from = pos + getJoint(0, _vec3i(0, 0, 0));
+        vec3i to;
+
+        if (nextState == 0) {
+            to = getLara(pos)->pos;
+            to.y -= 512;
+        } else if (hasTargets()) {
+            to = pos + getJoint(X_MIN(nextState, level.models[type].count - 1), _vec3i(0, 0, 0));
+        } else {
+            to = pos;
+            to.y += 1024;
+        }
+
+        renderLightning(from, to, color);
+
+        // branches
+        vec3i d = to - from;
+        for (int32 i = 1; i < 3; i++)
+        {
+            vec3i a = from + _vec3i(d.x * i >> 2, d.y * i >> 2, d.z * i >> 2);
+            vec3i b = _vec3i(a.x + ((rand_draw() - 0x4000) >> 5), to.y, a.z + ((rand_draw() - 0x4000) >> 5));
+            renderLightning(a, b, color);
+        }
+    #endif
+    }
+};
+
 void blocksUpdateFloor(Room* room, bool raise)
 {
     ItemObj* item = room->firstItem;
@@ -1616,6 +1948,13 @@ void blocksUpdateFloor(Room* room, bool raise)
 
                 if ((status != ITEM_FLAG_STATUS_INVISIBLE) && (status != ITEM_FLAG_STATUS_ACTIVE)) {
                     ((Block*)item)->updateFloor(raise ? -1024 : 1024);
+                }
+                break;
+            }
+            case ITEM_HAMMER_HANDLE:
+            {
+                if (((Hammer*)item)->isDown()) {
+                    ((Hammer*)item)->updateFloor(raise ? -2048 : 2048);
                 }
                 break;
             }
