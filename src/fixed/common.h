@@ -1795,7 +1795,7 @@ struct ItemObj
 #define TRACK_FLAG_ONCE     32
 #define TRACK_FLAG_MASK     31
 
-#define SAVEGAME_VER    3
+#define SAVEGAME_VER    4
 #define SAVEGAME_SIZE   (8 * 1024)  // 8k EWRAM
 
 #define MAX_FLIPMAPS            10
@@ -1820,7 +1820,7 @@ struct SaveGame
     uint16 kills;
     uint16 flipped;
     uint8  flipmaps[MAX_FLIPMAPS];
-    uint8  _pad[2];
+    uint16 itemsCount;
     uint8  tracks[64];
     uint16 invSlots[64];
 };
@@ -2962,7 +2962,9 @@ bool usePickup(ItemObj* item);
 
 void startLevel(LevelID id);
 void nextLevel(LevelID next);
+void gameStore();
 bool gameSave();
+bool gameRestore();
 bool gameLoad();
 
 int32 doTutorial(ItemObj* lara, int32 track);

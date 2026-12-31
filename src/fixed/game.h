@@ -187,7 +187,7 @@ void updateLevelEffect()
     }
 }
 
-bool gameSave()
+void gameStore() // to gSaveGame and gSaveData
 {
     gSaveGame.version = SAVEGAME_VER;
     gSaveGame.level = gLevelID;
@@ -205,7 +205,13 @@ bool gameSave()
         ptr = item->save(ptr);
     }
     gSaveGame.dataSize = ptr - gSaveData;
+    gSaveGame.itemsCount = level.itemsCount;
+    ASSERT(gSaveGame.dataSize <= sizeof(gSaveData));
+}
 
+bool gameSave()
+{
+    gameStore();
     return osSaveGame();
 }
 
@@ -217,9 +223,18 @@ bool gameLoad()
             return false;
     }
 
+    return gameRestore();
+}
+
+bool gameRestore() // from gSaveGame and gSaveData
+{
     SaveGame tmp = gSaveGame;
     gLevelID = (LevelID)gSaveGame.level;
     startLevel(gLevelID);
+    if (tmp.itemsCount != level.itemsCount) { // the level file is not the same
+        inventory.setSlots(tmp.invSlots);
+        return true;
+    }
     if (tmp.flipped != gSaveGame.flipped) {
         flipRooms(); // before the items, blocks change the floor
     }
@@ -577,7 +592,9 @@ void gameUpdate(int32 frames)
         gLevelID = gNextLevel;
         gNextLevel = LVL_MAX;
         if (gLevelID == LVL_LOAD) {
-            gameLoad();
+            if (!gameLoad()) {
+                startLevel(LVL_TR1_TITLE);
+            }
         } else {
             startLevel(gLevelID);
         }
