@@ -612,6 +612,18 @@ struct Enemy : ItemObj
     #endif
     }
 
+    virtual void activateLoaded()
+    {
+        int32 oldHealth = health;
+
+        if (health <= 0 && health != NOT_ENEMY) { // it was dying, it has to finish
+            health = 1;
+        }
+        activate();
+
+        health = oldHealth;
+    }
+
     virtual void activate()
     {
         if (health <= 0)
@@ -3021,55 +3033,133 @@ struct MrT : Human
 struct Natla : Human
 {
     enum {
-        DAMAGE = 100,
-        ANIM_DEATH = 10
+        HEALTH       = 400,
+        HEALTH_HALF  = HEALTH / 2,
+        HEALTH_FAINT = -8192, // she can not be hit
+        TIME_FAINT   = 16 * 30,
+        TIME_SHOT_1  = 30,
+        TIME_SHOT_2  = 20,
+        DROP_FLY     = 20 * 1024,
+        ANIM_DEATH   = 13,
+        TRACK_RISE   = 54
     };
 
     enum {
-        STATE_FLY = 8,
-        STATE_FAINT = 9,
-        STATE_FALL = 10,
-        STATE_STAND = 11
+        STATE_NONE,
+        STATE_STOP,
+        STATE_FLY,
+        STATE_RUN,
+        STATE_AIM,
+        STATE_FAINT,
+        STATE_FIRE,
+        STATE_FALL,
+        STATE_STAND,
+        STATE_DEATH
     };
 
-    Natla(Room* room) : Human(room, 400) {}
+    enum {
+        FLAG_FLY = 1
+    };
+
+    Natla(Room* room) : Human(room, HEALTH) {}
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
+        // she always faints before the second part of the fight
+        if (!isSecond() && damage >= health) {
+            damage = health - 1;
+        }
+
         Enemy::hit(damage, point, soundId);
 
         if (health <= 0) {
             animSet(level.models[type].animIndex + ANIM_DEATH, true);
+            goalState = STATE_DEATH;
         }
     }
 
-    virtual int32 updateState()
+    bool isSecond() const
     {
-        if (health <= 0)
-            return goalState;
+        return state == STATE_FAINT || state == STATE_RUN || state == STATE_STAND || state == STATE_DEATH;
+    }
 
-        if (nextState == state)
-            nextState = STATE_NONE;
+    void setFly(bool fly, bool drop)
+    {
+        int32 zoneType = extraE->nav.zoneType;
+
+        extraE->nav.stepHeight = fly ? DROP_FLY : 256;
+        extraE->nav.dropHeight = (fly || drop) ? -DROP_FLY : -256;
+        extraE->nav.vSpeed = fly ? 17 : 0; // 512 per second
+
+        if ((zoneType == ZONE_FLY) != fly) {
+            extraE->nav.init(room->getSector(pos.x, pos.z)->boxIndex);
+        }
+    }
+
+    void shot(ItemType bulletType, int32 spread)
+    {
+        vec3i p = pos + getJoint(4, _vec3i(5, 220, 7));
+
+        ItemObj* bullet = ItemObj::add(bulletType, room, p, 0);
+
+        if (!bullet)
+            return;
+
+        const AABBs &box = tinfo.target->getBoundingBox(false);
+
+        vec3i d = tinfo.target->pos - p;
+        d.y += (box.minY + box.maxY) >> 1;
+
+        bullet->angle.x = phd_atan(fastLength(d.x, d.z), -d.y) + RAND_LOGIC(ANGLE(3)) - ANGLE(3) / 2;
+        bullet->angle.y = phd_atan(d.z, d.x) + RAND_LOGIC(ANGLE(3)) - ANGLE(3) / 2;
+        if (spread) {
+            bullet->angle.y += RAND_LOGIC(spread * 2) - spread;
+        }
+        bullet->intensity = 0;
+        bullet->flags |= ITEM_FLAG_STATUS_ACTIVE;
+        bullet->activate();
+    }
+
+    int32 updateFirst()
+    {
+        bool canShot = targetIsVisible(HUMAN_DIST_SHOT) && tinfo.target->health > 0;
+
+        timer++;
+
+        if (!canShot) {
+            extraE->_reserved |= FLAG_FLY;
+        } else if (state == STATE_FLY && rand_logic() < 256) {
+            extraE->_reserved &= ~FLAG_FLY;
+        }
+
+        bool fly = (extraE->_reserved & FLAG_FLY) != 0;
 
         switch (state)
         {
             case STATE_STOP:
-            case STATE_STAND:
             {
-                if (nextState)
-                    return nextState;
-                if (targetIsVisible(HUMAN_DIST_SHOT))
-                    return STATE_AIM;
-                return STATE_RUN;
+                setFly(false, false);
+                timer = 0;
+                return fly ? STATE_FLY : STATE_AIM;
             }
 
-            case STATE_RUN:
+            case STATE_FLY:
             {
-                extraE->maxTurn = ENEMY_TURN_5;
-                if (targetIsVisible(HUMAN_DIST_SHOT)) {
-                    nextState = STATE_AIM;
-                    return STATE_STOP;
+                setFly(fly, true);
+                extraE->maxTurn = ANGLE(3);
+
+                if (timer >= TIME_SHOT_1)
+                {
+                    timer = 0;
+                    if (tinfo.target->health > 0) {
+                        soundPlay(SND_NATLA_SHOT, &pos);
+                        shot(ITEM_CENTAUR_BULLET, 0);
+                    }
                 }
+
+                // roomFloor can be the one of a wall that stopped her
+                if (!fly && pos.y >= roomFloor - 128 && pos.y <= roomFloor + 256)
+                    return STATE_STOP;
                 break;
             }
 
@@ -3077,22 +3167,118 @@ struct Natla : Human
             {
                 if (nextState)
                     return nextState;
-                if (targetIsVisible(HUMAN_DIST_SHOT))
-                    return STATE_FIRE;
-                return STATE_STOP;
+                return canShot ? STATE_FIRE : STATE_STOP;
             }
 
             case STATE_FIRE:
             {
-                if (!nextState) {
-                    humanShot(DAMAGE);
-                    nextState = STATE_AIM;
+                if (!nextState)
+                {
+                    soundPlay(SND_NATLA_SHOT, &pos);
+                    shot(ITEM_CENTAUR_BULLET, 0);
+                    shot(ITEM_CENTAUR_BULLET, ANGLE(25));
+                    shot(ITEM_CENTAUR_BULLET, ANGLE(25));
+                    nextState = STATE_STOP;
                 }
                 break;
             }
         }
 
         return goalState;
+    }
+
+    int32 updateSecond()
+    {
+        switch (state)
+        {
+            case STATE_RUN:
+            case STATE_STAND:
+            {
+                setFly(false, false);
+                extraE->maxTurn = (state == STATE_RUN) ? ANGLE(6) : ANGLE(3);
+
+                if (++timer >= TIME_SHOT_2)
+                {
+                    timer = 0;
+                    if (tinfo.target->health > 0) {
+                        soundPlay(SND_NATLA_SHOT, &pos);
+                        shot(ITEM_MUTANT_BULLET, 0);
+                    }
+                }
+
+                if (targetIsVisible(HUMAN_DIST_SHOT) && tinfo.target->health > 0 && abs(tinfo.angle) < ANGLE(30))
+                    return STATE_STAND;
+                return STATE_RUN;
+            }
+
+            case STATE_FLY:
+            {
+                health = HEALTH_FAINT;
+                setFly(false, true);
+                return STATE_FALL;
+            }
+
+            case STATE_FAINT: // she is getting up
+                return STATE_STAND;
+        }
+
+        health = HEALTH_FAINT;
+        timer = 0;
+        return STATE_FAINT;
+    }
+
+    virtual int32 updateState()
+    {
+        if (health > 0)
+        {
+            if (nextState == state)
+                nextState = STATE_NONE;
+
+            int32 next = (health > HEALTH_HALF) ? updateFirst() : updateSecond();
+
+            // she looks at Lara, even when she does not move
+            if (state != STATE_RUN && health > 0 && tinfo.target->health > 0) {
+                tinfo.turn = X_CLAMP(tinfo.angle, -ANGLE(3), ANGLE(3));
+            }
+
+            return next;
+        }
+
+        if (health != HEALTH_FAINT)
+            return STATE_DEATH;
+
+        if (state == STATE_FAINT)
+        {
+            setFly(false, false);
+
+            if (++timer >= TIME_FAINT)
+            {
+                health = HEALTH_HALF;
+                timer = 0;
+                nextState = STATE_NONE;
+                extraE->_reserved = 0;
+                sndPlayTrack(TRACK_RISE);
+                return STATE_STAND;
+            }
+        }
+        else if (state == STATE_FALL)
+        {
+            setFly(false, true);
+
+            if (pos.y >= roomFloor && pos.y <= roomFloor + 256) {
+                timer = 0;
+                return STATE_FAINT;
+            }
+        }
+
+        return goalState;
+    }
+
+    virtual void initExtra()
+    {
+        extraE->_reserved = 0;
+        extraE->nav.stepHeight = 256;
+        extraE->nav.dropHeight = -256;
     }
 };
 

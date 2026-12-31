@@ -1783,6 +1783,7 @@ struct ItemObj
     X_INLINE ItemObj() {}
     ItemObj(Room* room);
     virtual void activate();
+    virtual void activateLoaded() { activate(); } // from a saved game
     virtual void deactivate();
     virtual void hit(int32 damage, const vec3i &point, int32 soundId);
     virtual void collide(Lara* lara, CollisionInfo* cinfo);

@@ -1187,6 +1187,112 @@ struct Dart : Object
 };
 
 
+struct Bullet : Object // of Natla: angle is the direction, it is not saved
+{
+    enum {
+        SPEED_MUTANT   = 250,
+        SPEED_CENTAUR  = 220,
+        DAMAGE_MUTANT  = 30,
+        DAMAGE_CENTAUR = 100,
+        DIST_EXPLOSION = 1024,
+        RADIUS         = 128,
+        STEPS          = 2,
+        TIME_LIFE      = 4 * 30
+    };
+
+    Bullet(Room* room) : Object(room)
+    {
+        timer = TIME_LIFE;
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo) {}
+
+    bool hitLara(Lara* lara) const
+    {
+        if (lara->health <= 0)
+            return false;
+
+        if (abs(lara->pos.x - pos.x) > RADIUS || abs(lara->pos.z - pos.z) > RADIUS)
+            return false;
+
+        const AABBs &box = lara->getBoundingBox(false);
+        int32 y = pos.y - lara->pos.y;
+
+        return (y > box.minY) && (y < box.maxY);
+    }
+
+    virtual void update()
+    {
+        Lara* lara = getLara(pos);
+        int32 speed = ((type == ITEM_CENTAUR_BULLET) ? SPEED_CENTAUR : SPEED_MUTANT) / STEPS;
+
+        int32 s, c;
+        sincos(angle.x, s, c);
+        int32 dy = -s * speed >> FIXED_SHIFT;
+        int32 dist = c * speed >> FIXED_SHIFT;
+        sincos(angle.y, s, c);
+
+        bool direct = false;
+        bool wall = false;
+
+        for (int32 i = 0; i < STEPS && !direct && !wall; i++)
+        {
+            pos.x += s * dist >> FIXED_SHIFT;
+            pos.y += dy;
+            pos.z += c * dist >> FIXED_SHIFT;
+
+            updateRoom();
+
+            direct = hitLara(lara);
+
+            const Sector* sector = room->getSector(pos.x, pos.z);
+            wall = (pos.y >= sector->getFloor(pos.x, pos.y, pos.z)) || (pos.y <= sector->getCeiling(pos.x, pos.y, pos.z));
+        }
+
+        if (!direct && !wall)
+        {
+            if (--timer <= 0) { // out of the level
+                remove();
+            }
+            return;
+        }
+
+        if (type == ITEM_CENTAUR_BULLET)
+        {
+            int32 damage = DAMAGE_CENTAUR;
+
+            if (!direct)
+            {
+                vec3i d = lara->pos - pos;
+                int32 r = fastLength(fastLength(d.x, d.z), d.y);
+                damage = (r < DIST_EXPLOSION) ? (DAMAGE_CENTAUR * (DIST_EXPLOSION - r) >> 10) : 0;
+            }
+
+            if (damage > 0 && lara->health > 0) {
+                lara->hit(damage, pos, 0);
+            }
+            fxExplosion(pos);
+        }
+        else if (direct)
+        {
+            lara->hit(DAMAGE_MUTANT, pos, 0);
+        }
+        else
+        {
+            fxRicochet(room, pos, true);
+        }
+
+        if (direct)
+        {
+            fxBlood(pos, 0, 0);
+            soundPlay(SND_HIT, &lara->pos);
+        }
+
+        remove();
+    }
+};
+
+
 struct TrapDartEmitter : Object
 {
     enum {

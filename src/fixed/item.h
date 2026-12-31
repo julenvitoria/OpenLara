@@ -1659,8 +1659,8 @@ ItemObj* ItemObj::init(Room* room)
         INIT_ITEM( VIEW_TARGET           , ViewTarget );
         INIT_ITEM( WATERFALL             , Waterfall );
         // INIT_ITEM( NATLA_BULLET          , ??? );
-        // INIT_ITEM( MUTANT_BULLET         , ??? );
-        // INIT_ITEM( CENTAUR_BULLET        , ??? );
+        INIT_ITEM( MUTANT_BULLET         , Bullet );
+        INIT_ITEM( CENTAUR_BULLET        , Bullet );
         // INIT_ITEM( UNUSED_15             , ??? );
         // INIT_ITEM( UNUSED_16             , ??? );
         // INIT_ITEM( LAVA_PARTICLE         , ??? );

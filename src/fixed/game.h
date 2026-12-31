@@ -252,7 +252,7 @@ bool gameRestore() // from gSaveGame and gSaveData
         ptr = item->load(ptr);
 
         if (item->flags & ITEM_FLAG_ACTIVE) {
-            item->activate();
+            item->activateLoaded();
         }
     }
 
