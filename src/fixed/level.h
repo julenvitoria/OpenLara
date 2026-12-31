@@ -154,6 +154,21 @@ void readLevel(const uint8* data)
         ASSERT(model->type < MAX_MODELS);
         models[model->type] = *model;
     }
+
+    // wingless mutants have only a placeholder model in the level data,
+    // the original game reuses the winged one with hidden wings (see Mutant)
+    if (models[ITEM_MUTANT_1].count > 0)
+    {
+        for (int32 i = ITEM_MUTANT_2; i <= ITEM_MUTANT_3; i++)
+        {
+            if (models[i].count > 0)
+            {
+                models[i] = models[ITEM_MUTANT_1];
+                models[i].type = i;
+            }
+        }
+    }
+
     level.models = models;
 
     // prepare meshes

@@ -2234,7 +2234,7 @@ struct Mutant : Enemy
         FLAG_BULLET_1 = 2,
         FLAG_BULLET_2 = 4,
 
-        ANIM_DEATH = 4
+        WINGS_MASK = 0x001F8000, // meshes 15..20
     };
 
     enum {
@@ -2253,15 +2253,44 @@ struct Mutant : Enemy
         STATE_IDLE
     };
 
-    Mutant(Room* room) : Enemy(room, 50, 341, 250, AGGRESSION_LVL_MAX) {}
+    Mutant(Room* room) : Enemy(room, 50, 341, 250, AGGRESSION_LVL_MAX)
+    {
+        if (type != ITEM_MUTANT_1)
+        {
+            visibleMask = ~WINGS_MASK;
+            aggression = AGGRESSION_LVL_2;
+        }
+    }
 
     virtual void hit(int32 damage, const vec3i &point, int32 soundId)
     {
         Enemy::hit(damage, point, 0);
+    }
 
-        if (health <= 0) {
-            animSet(level.models[type].animIndex + ANIM_DEATH + RAND_LOGIC(2), true);
+    virtual void update()
+    {
+        if (health <= 0 && health != NOT_ENEMY)
+        {
+            // there is no death animation, mutants explode in the original game
+            // TODO flying mesh parts
+            soundPlay(SND_MUTANT_DEATH, &pos);
+
+            for (int32 i = 1; i < 15; i += 3) {
+                fxBlood(pos + getJoint(i, _vec3i(0, 0, 0)), int16(rand_draw() - ANGLE_90) << 1, 32);
+            }
+            fxSmoke(pos + getJoint(1, _vec3i(0, 0, 0)));
+
+            if (extraE) {
+                disable();
+            }
+            deactivate();
+            flags |= ITEM_FLAG_STATUS_INVISIBLE;
+            flags &= ~ITEM_FLAG_COLLISION;
+            health = NOT_ENEMY;
+            return;
         }
+
+        Enemy::update();
     }
 
     virtual int32 updateState()
@@ -2376,7 +2405,11 @@ struct Mutant : Enemy
 
             case STATE_FIRE:
             {
-                humanShot(100);
+                // one shot per attack, this state lasts for several ticks
+                if (extraE->_reserved & FLAG_BULLET_1)
+                    humanShot(30);
+                if (extraE->_reserved & FLAG_BULLET_2)
+                    humanShot(100);
                 extraE->_reserved &= ~(FLAG_BULLET_1 | FLAG_BULLET_2);
                 return STATE_STOP;
             }
