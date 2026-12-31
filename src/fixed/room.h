@@ -490,6 +490,9 @@ bool Room::checkPortal(const Portal* portal)
 
 Room** Room::addVisibleRoom(Room** list)
 {
+    if (gMatrixPtr - gMatrixStack >= MAX_MATRICES - 2) // too many nested portals
+        return list;
+
     matrixPush();
     matrixTranslateAbs(info->x << 8, 0, info->z << 8);
 

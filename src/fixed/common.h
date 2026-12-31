@@ -479,7 +479,7 @@ extern uint8* vramPtr;
 #define MAX_UPDATE_FRAMES   10
 #define MAX_PLAYERS         1 // TODO 2 players for non-potato platforms
 #define MAX_SPHERES         32
-#define MAX_MATRICES        8
+#define MAX_MATRICES        16 // nested portals, 11 is the max seen (LEVEL8B)
 #define MAX_ROOMS           139 // LEVEL7A
 #define MAX_ITEMS           256
 #define MAX_MODELS          ITEM_MAX
