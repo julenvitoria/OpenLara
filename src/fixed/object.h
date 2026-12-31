@@ -1547,11 +1547,17 @@ struct Block : Object
             return;
         }
 
+        if ((flags & ITEM_FLAG_STATUS) == ITEM_FLAG_STATUS_INVISIBLE)
+        {
+            flags &= ~ITEM_FLAG_STATUS; // a hidden block appears when it's activated
+            flags |= ITEM_FLAG_STATUS_ACTIVE;
+        }
+
         animProcess();
 
         updateRoom(); // it'll get roomFloor and gLastFloorData
 
-        if (pos.y > roomFloor)
+        if (pos.y < roomFloor)
         {
             flags |= ITEM_FLAG_GRAVITY;
         }
@@ -2427,8 +2433,7 @@ struct Hammer : Object
             }
             case STATE_DOWN:
             {
-                vec3i p = getHeadPos();
-                checkHeavyTriggers(p, room->getRoom(p.x, p.y, p.z));
+                checkHeavyTriggers(pos, room); // under the handle, not under the head
 
                 if (getLara(pos)->health > 0) {
                     updateFloor(-2048);
