@@ -624,7 +624,8 @@ void gameUpdate(int32 frames)
         frames = MAX_UPDATE_FRAMES;
     }
 
-    if (!sndTrackIsPlaying()) {
+    // the sound of a cutscene is played only once
+    if (!sndTrackIsPlaying() && !isCutsceneLevel()) {
         gCurTrack = -1;
         sndPlayTrack(getAmbientTrack());
     }

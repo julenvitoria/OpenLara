@@ -2596,11 +2596,11 @@ enum TrackID
     TRACK_NONE          = -1,
 // TR1
     TRACK_TR1_TITLE     = 4,    // TODO 2
-    TRACK_TR1_CAVES     = 5,
     TRACK_TR1_SECRET    = 13,
-    TRACK_TR1_CISTERN   = 57,
-    TRACK_TR1_WIND      = 58,
-    TRACK_TR1_PYRAMID   = 59,
+    TRACK_TR1_CAVES     = 57,   // 57..60 are the tracks 3..6 of the PC CD
+    TRACK_TR1_CISTERN   = 58,
+    TRACK_TR1_WIND      = 59,
+    TRACK_TR1_PYRAMID   = 60,
     TRACK_TR1_CUT_1     = 23,
     TRACK_TR1_CUT_2     = 25,
     TRACK_TR1_CUT_3     = 24,
