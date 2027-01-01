@@ -1224,6 +1224,24 @@ struct Inventory
     {
         Option &opt = options[optionIndex];
         
+    #ifdef __GNW__
+        int32 volume = opt.value >> 4;
+
+        if ((optionIndex == OPT_ID_SFX) && (gSettings.volume_sfx != volume))
+        {
+            gSettings.volume_sfx = volume;
+            gSettings.audio_sfx = (volume > 0);
+            soundPlay(SND_INV_PAGE, NULL); // to hear it
+            osSaveSettings();
+        }
+
+        if ((optionIndex == OPT_ID_MUSIC) && (gSettings.volume_music != volume))
+        {
+            gSettings.volume_music = volume;
+            gSettings.audio_music = (volume > 0);
+            osSaveSettings();
+        }
+    #else
         if ((optionIndex == OPT_ID_SFX) && (gSettings.audio_sfx != opt.value))
         {
             gSettings.audio_sfx = opt.value;
@@ -1235,6 +1253,7 @@ struct Inventory
             gSettings.audio_music = opt.value;
             osSaveSettings();
         }
+    #endif
     }
 
     void onControls()
@@ -1644,8 +1663,13 @@ struct Inventory
             }
             case SLOT_SOUND:
             {
+            #ifdef __GNW__
+                OPTION_BAR(STR_OPT_SOUND_SFX, gSettings.audio_sfx ? (gSettings.volume_sfx << 4) : 0);
+                OPTION_BAR(STR_OPT_SOUND_MUSIC, gSettings.audio_music ? (gSettings.volume_music << 4) : 0);
+            #else
                 OPTION_SWITCH(STR_OPT_SOUND_SFX, gSettings.audio_sfx);
                 OPTION_SWITCH(STR_OPT_SOUND_MUSIC, gSettings.audio_music);
+            #endif
                 break;
             }
             case SLOT_CONTROLS:

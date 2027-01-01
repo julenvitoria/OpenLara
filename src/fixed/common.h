@@ -1844,7 +1844,11 @@ struct Settings
     uint8 video_gamma:5;
     uint8 video_fps:1;
     uint8 video_vsync:1;
+    uint8 volume_sfx;   // 0..SND_VOLUME_MAX, the files of the first versions end before these
+    uint8 volume_music;
 };
+
+#define SND_VOLUME_MAX  16
 
 #define FD_SET_END(x,end)   ((x) |= ((end) << 15))
 #define FD_END(x)           ((x) >> 15)

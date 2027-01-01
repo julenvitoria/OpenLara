@@ -336,6 +336,8 @@ void gameInit()
     gSettings.controls_swap = 0;
     gSettings.audio_sfx = 1;
     gSettings.audio_music = 1;
+    gSettings.volume_sfx = SND_VOLUME_MAX;
+    gSettings.volume_music = SND_VOLUME_MAX;
     gSettings.save_slot = 0;
     gSettings.video_gamma = 0;
     gSettings.video_fps = 1;
