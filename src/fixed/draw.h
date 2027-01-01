@@ -882,6 +882,8 @@ void drawCinematicRooms()
     setViewport(vp);
 }
 
+int32 getWeaponAmmo(int32 weapon); // inventory.h, -1 if it has no end
+
 void drawHUD(Lara* lara)
 {
     int32 x = (FRAME_WIDTH - (100 + 2 + 2)) - 4;
@@ -898,6 +900,20 @@ void drawHUD(Lara* lara)
     {
         int32 v = (lara->health << 8) / LARA_MAX_HEALTH;
         renderBar(x, y, 100, v, BAR_HEALTH);
+    }
+
+    if (lara->extraL->weaponState == WEAPON_STATE_READY)
+    {
+        int32 ammo = getWeaponAmmo(lara->extraL->weapon);
+        if (ammo >= 0)
+        {
+            char buf[32];
+            int2str(ammo, buf);
+            for (char* ptr = buf; *ptr; ptr++) {
+                *ptr -= 47; // small digits
+            }
+            drawText(-4, y + 20, buf, TEXT_ALIGN_RIGHT);
+        }
     }
 }
 

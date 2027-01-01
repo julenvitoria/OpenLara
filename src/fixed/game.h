@@ -15,6 +15,7 @@
 #include "inventory.h"
 
 EWRAM_DATA LevelID gNextLevel = LVL_MAX;
+EWRAM_DATA bool gNextLevelSelect = false;
 
 void nextLevel(LevelID next)
 {
@@ -27,6 +28,7 @@ void nextLevel(LevelID next)
     }
 #endif
     gNextLevel = next;
+    gNextLevelSelect = false;
 }
 
 EWRAM_DATA EffectType gLevelEffect = FX_NONE;
@@ -197,7 +199,9 @@ struct SavedDrop
 
 static bool isDrop(int32 type)
 {
-    return type == ITEM_MAGNUMS || type == ITEM_SHOTGUN || type == ITEM_UZIS || type == ITEM_SCION_PICKUP_DROP || type == ITEM_KEY_ITEM_1;
+    return type == ITEM_MAGNUMS || type == ITEM_SHOTGUN || type == ITEM_UZIS ||
+           type == ITEM_AMMO_MAGNUMS || type == ITEM_AMMO_SHOTGUN || type == ITEM_AMMO_UZIS ||
+           type == ITEM_SCION_PICKUP_DROP || type == ITEM_KEY_ITEM_1;
 }
 
 static uint8* storeDrops(uint8* ptr)
@@ -247,8 +251,7 @@ void gameStore() // to gSaveGame and gSaveData
     gSaveGame.randSeedLogic = gRandSeedLogic;
     gSaveGame.randSeedDraw = gRandSeedDraw;
 
-    memset(gSaveGame.invSlots, 0, sizeof(gSaveGame.invSlots));
-    memcpy(gSaveGame.invSlots, inventory.counts, sizeof(inventory.counts));
+    inventory.getSlots(gSaveGame.invSlots);
 
     uint8* ptr = gSaveData;
     ItemObj* item = items;
@@ -283,17 +286,15 @@ bool gameRestore() // from gSaveGame and gSaveData
 {
     SaveGame tmp = gSaveGame;
     gLevelID = (LevelID)gSaveGame.level;
+    inventory.setSlots(tmp.invSlots); // before the level, its pickups depend on the weapons
     startLevel(gLevelID);
     if (tmp.itemsCount != level.itemsCount) { // the level file is not the same
-        inventory.setSlots(tmp.invSlots);
         return true;
     }
     if (tmp.flipped != gSaveGame.flipped) {
         flipRooms(); // before the items, blocks change the floor
     }
     gSaveGame = tmp;
-
-    inventory.setSlots(gSaveGame.invSlots);
 
     ItemObj::sFirstActive = NULL;
     ItemObj::sFirstFree = items + level.itemsCount;
@@ -480,6 +481,8 @@ void gameLoadLevel(const void* data)
 
         createHiddenEnemies();
 
+        inventory.remapPickups();
+
         if (isCutsceneLevel())
         {
             gCinematicCamera.initCinematic();
@@ -652,6 +655,7 @@ void gameUpdate(int32 frames)
                 startLevel(LVL_TR1_TITLE);
             }
         } else {
+            inventory.enterLevel(gLevelID, gNextLevelSelect);
             startLevel(gLevelID);
         }
         gameUpdate(1);

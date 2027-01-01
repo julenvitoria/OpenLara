@@ -144,6 +144,8 @@ struct Inventory
     int32 numKeys;
 
     int16 counts[SLOT_MAX];
+    int16 entryCounts[SLOT_PASSPORT - SLOT_SCION]; // what Lara had when she came into entryLevel
+    LevelID entryLevel;
 
     int32 height;
     int32 radius;
@@ -241,18 +243,204 @@ struct Inventory
 
         add(ITEM_INV_COMPASS);
 
-        if (gLevelID != LVL_TR1_GYM)
+        counts[SLOT_PISTOLS] = 1;
+
+        entryLevel = LVL_MAX;
+    }
+
+    // what Lara carries between levels, the rest stays in the level where it was found
+    static bool isCarried(int32 slot)
+    {
+        return slot >= SLOT_SCION;
+    }
+
+    static bool isWeapon(int32 slot)
+    {
+        return slot == SLOT_PISTOLS || slot == SLOT_SHOTGUN || slot == SLOT_MAGNUMS || slot == SLOT_UZIS;
+    }
+
+    // the slot of the ammo is next to the one of its weapon, counted in shots
+    static int32 ammoPerItem(int32 ammoSlot)
+    {
+        switch (ammoSlot)
         {
-            add(ITEM_INV_PISTOLS);
-            add(ITEM_INV_SHOTGUN);
-            add(ITEM_INV_MAGNUMS);
-            add(ITEM_INV_UZIS);
-            add(ITEM_INV_MEDIKIT_SMALL, 10);
-            add(ITEM_INV_MEDIKIT_BIG, 5);
+            case SLOT_AMMO_SHOTGUN : return 2;
+            case SLOT_AMMO_MAGNUMS : return 50;
+            case SLOT_AMMO_UZIS    : return 100;
+            default                : return 0;
+        }
+    }
+
+    void addAmmo(int32 ammoSlot, int32 items)
+    {
+        counts[ammoSlot] = X_MIN(counts[ammoSlot] + items * ammoPerItem(ammoSlot), MAX_AMMO);
+    }
+
+    InvSlot weaponSlot(int32 weapon)
+    {
+        switch (weapon)
+        {
+            case WEAPON_PISTOLS : return SLOT_PISTOLS;
+            case WEAPON_SHOTGUN : return SLOT_SHOTGUN;
+            case WEAPON_MAGNUMS : return SLOT_MAGNUMS;
+            case WEAPON_UZIS    : return SLOT_UZIS;
+            default             : return SLOT_MAX;
+        }
+    }
+
+    bool hasWeapon(int32 weapon)
+    {
+        InvSlot slot = weaponSlot(weapon);
+        return (slot != SLOT_MAX) && (gLevelID != LVL_TR1_GYM) && counts[slot];
+    }
+
+    int32 firstWeapon()
+    {
+        for (int32 i = 0; i < WEAPON_NONE; i++)
+        {
+            if (hasWeapon(i))
+                return i;
+        }
+        return WEAPON_NONE;
+    }
+
+    int32 getAmmo(int32 weapon)
+    {
+        if (weapon == WEAPON_PISTOLS)
+            return -1; // never ends
+        InvSlot slot = weaponSlot(weapon);
+        return (slot == SLOT_MAX) ? 0 : counts[slot + 1];
+    }
+
+    void useAmmo(int32 weapon)
+    {
+        if (getAmmo(weapon) > 0) {
+            counts[weaponSlot(weapon) + 1]--;
+        }
+    }
+
+    // a weapon that Lara already has is found as ammo
+    ItemType remapPickup(ItemType type)
+    {
+        ItemType ammo;
+        int32 weapon;
+
+        switch (type)
+        {
+            case ITEM_SHOTGUN : ammo = ITEM_AMMO_SHOTGUN; weapon = WEAPON_SHOTGUN; break;
+            case ITEM_MAGNUMS : ammo = ITEM_AMMO_MAGNUMS; weapon = WEAPON_MAGNUMS; break;
+            case ITEM_UZIS    : ammo = ITEM_AMMO_UZIS;    weapon = WEAPON_UZIS;    break;
+            default           : return type;
         }
 
-        //add(ITEM_INV_KEY_ITEM_1);
-        //add(ITEM_INV_PUZZLE_1);
+        if (!hasWeapon(weapon) || !level.models[ammo].count) // no picture of the ammo
+            return type;
+
+        return ammo;
+    }
+
+    void remapPickups()
+    {
+        for (int32 i = 0; i < level.itemsCount; i++)
+        {
+            items[i].type = remapPickup((ItemType)items[i].type);
+        }
+
+        for (int32 i = 0; i < level.roomsCount; i++) // dropped by the enemies
+        {
+            for (ItemObj* item = rooms[i].firstItem; item; item = item->nextItem)
+            {
+                item->type = remapPickup((ItemType)item->type);
+            }
+        }
+    }
+
+    // Lara goes into a level, [select] is for the levels chosen in the list
+    void enterLevel(LevelID id, bool select)
+    {
+        if (id == LVL_TR1_TITLE || id == LVL_TR1_GYM || id == LVL_LOAD)
+            return;
+
+        if (id == LVL_TR1_CUT_1 || id == LVL_TR1_CUT_2 || id == LVL_TR1_CUT_3 || id == LVL_TR1_CUT_4)
+            return;
+
+        for (int32 i = 0; i < SLOT_PASSPORT; i++)
+        {
+            if (!isCarried(i)) {
+                counts[i] = 0;
+            }
+        }
+        counts[SLOT_COMPASS] = 1;
+
+        if (select && id == entryLevel) // again from the start
+        {
+            for (int32 i = SLOT_SCION; i < SLOT_PASSPORT; i++)
+            {
+                counts[i] = entryCounts[i - SLOT_SCION];
+            }
+        }
+        else
+        {
+            if (select || id == LVL_TR1_1 || id == LVL_TR1_EGYPT) // the expansion is a game of its own
+            {
+                setDefault(id);
+            }
+
+            if (id == LVL_TR1_10A) // her weapons are stolen, not the ammo
+            {
+                counts[SLOT_PISTOLS] = counts[SLOT_SHOTGUN] = counts[SLOT_MAGNUMS] = counts[SLOT_UZIS] = 0;
+                counts[SLOT_SCION] = 0;
+            }
+
+            if (id == LVL_TR1_10B) // never without them, it has no other way out
+            {
+                counts[SLOT_PISTOLS] = 1;
+            }
+        }
+
+        entryLevel = id;
+        for (int32 i = SLOT_SCION; i < SLOT_PASSPORT; i++)
+        {
+            entryCounts[i - SLOT_SCION] = counts[i];
+        }
+
+        setNumKeys();
+    }
+
+    // a level chosen in the list without having reached it: the weapons that can be found before it
+    void setDefault(LevelID id)
+    {
+        for (int32 i = SLOT_SCION; i < SLOT_PASSPORT; i++)
+        {
+            counts[i] = 0;
+        }
+
+        counts[SLOT_COMPASS] = 1;
+        counts[SLOT_PISTOLS] = 1;
+
+        if (id == LVL_TR1_1 || id == LVL_TR1_EGYPT)
+            return;
+
+        if (id > LVL_TR1_3A)
+        {
+            counts[SLOT_SHOTGUN] = 1;
+            addAmmo(SLOT_AMMO_SHOTGUN, 10);
+        }
+
+        if (id > LVL_TR1_5)
+        {
+            counts[SLOT_MAGNUMS] = 1;
+            addAmmo(SLOT_AMMO_MAGNUMS, 3);
+        }
+
+        if (id > LVL_TR1_8C)
+        {
+            counts[SLOT_UZIS] = 1;
+            addAmmo(SLOT_AMMO_UZIS, 3);
+        }
+
+        counts[SLOT_MEDIKIT_SMALL] = 3;
+        counts[SLOT_MEDIKIT_BIG] = 1;
     }
 
     ItemType remapToInv(ItemType type)
@@ -320,6 +508,23 @@ struct Inventory
     void add(ItemType type, int32 count = 1)
     {
         InvSlot slot = remapToSlot(type);
+
+        if (slot == SLOT_AMMO_PISTOLS)
+            return;
+
+        if (ammoPerItem(slot))
+        {
+            addAmmo(slot, count);
+            return;
+        }
+
+        if (isWeapon(slot)) // with its first ammo
+        {
+            counts[slot] = 1;
+            addAmmo(slot + 1, count);
+            return;
+        }
+
         counts[slot] += count;
         // TODO check max
 
@@ -337,16 +542,57 @@ struct Inventory
         }
     }
 
-    void setSlots(uint16* invSlots)
+    void setNumKeys()
     {
         numKeys = 0;
-
-        memcpy(counts, invSlots, sizeof(counts));
 
         for (int32 i = 0; i < SLOT_COMPASS; i++)
         {
             numKeys += counts[i];
         }
+    }
+
+    // after the slots there are the ones of the start of the level
+    enum {
+        SAVE_ENTRY = 32,                            // entryCounts
+        SAVE_LEVEL = 62,                            // entryLevel + 1
+        SAVE_RULES = 63,                            // 0 in the games where the ammo had no end
+        START_MAX  = SLOT_PASSPORT - SLOT_SCION,
+        MAX_AMMO   = 9999
+    };
+
+    void getSlots(uint16* invSlots)
+    {
+        memset(invSlots, 0, sizeof(gSaveGame.invSlots));
+        memcpy(invSlots, counts, sizeof(counts));
+        memcpy(invSlots + SAVE_ENTRY, entryCounts, sizeof(entryCounts));
+        invSlots[SAVE_LEVEL] = entryLevel + 1;
+        invSlots[SAVE_RULES] = 1;
+    }
+
+    void setSlots(const uint16* invSlots)
+    {
+        memcpy(counts, invSlots, sizeof(counts));
+
+        if (invSlots[SAVE_RULES])
+        {
+            memcpy(entryCounts, invSlots + SAVE_ENTRY, sizeof(entryCounts));
+            entryLevel = LevelID(invSlots[SAVE_LEVEL] - 1);
+        }
+        else // every weapon and ammo that she took were only counted
+        {
+            entryLevel = LVL_MAX;
+
+            for (int32 i = SLOT_PISTOLS; i <= SLOT_UZIS; i += 2)
+            {
+                int32 found = counts[i] + counts[i + 1];
+                counts[i] = (counts[i] > 0) ? 1 : 0;
+                counts[i + 1] = 0;
+                addAmmo(i + 1, found);
+            }
+        }
+
+        setNumKeys();
     }
 
     bool applyItem(ItemObj* hole)
@@ -443,6 +689,7 @@ struct Inventory
         itemsCount = 0;
 
         #define ADD_SLOT(slot) if (counts[slot]) itemsList[itemsCount++] = slot;
+        #define ADD_WEAPON(slot) if (counts[slot]) { itemsList[itemsCount++] = slot; } else if (counts[slot + 1]) { itemsList[itemsCount++] = InvSlot(slot + 1); }
 
         switch (page)
         {
@@ -468,9 +715,9 @@ struct Inventory
                 if (gLevelID != LVL_TR1_GYM)
                 {
                     ADD_SLOT(SLOT_PISTOLS);
-                    ADD_SLOT(SLOT_SHOTGUN);
-                    ADD_SLOT(SLOT_MAGNUMS);
-                    ADD_SLOT(SLOT_UZIS);
+                    ADD_WEAPON(SLOT_SHOTGUN);
+                    ADD_WEAPON(SLOT_MAGNUMS);
+                    ADD_WEAPON(SLOT_UZIS);
                     ADD_SLOT(SLOT_MEDIKIT_BIG);
                     ADD_SLOT(SLOT_MEDIKIT_SMALL);
                 }
@@ -869,6 +1116,7 @@ struct Inventory
             if (passportPage == PASSPORT_PAGE_LOAD_GAME)
             {
                 nextLevel(LevelID(opt.value));
+                gNextLevelSelect = true;
                 frameTarget = 0;
                 nextState = INV_STATE_CLOSE;
             }
@@ -1423,10 +1671,18 @@ struct Inventory
         calcLightingStatic(255 << 5);
         drawNodesLerp(&item, frameA, frameB, frameDelta, frameRate);
 
-        if ((state == INV_STATE_READY) && current && (counts[slot] > 1))
+        int32 count = counts[slot];
+
+        if (isWeapon(slot)) { // the shots that are left
+            count = (slot == SLOT_PISTOLS) ? 0 : counts[slot + 1];
+        } else if (ammoPerItem(slot)) {
+            count /= ammoPerItem(slot);
+        }
+
+        if ((state == INV_STATE_READY) && current && ((count > 1) || (isWeapon(slot) && slot != SLOT_PISTOLS)))
         {
             char buf[32];
-            int2str(counts[slot], buf);
+            int2str(count, buf);
 
             // convert ASCII to small digits (TR glyph)
             char* ptr = buf;
@@ -1559,5 +1815,15 @@ struct Inventory
 };
 
 EWRAM_DATA Inventory inventory;
+
+ItemType remapDrop(ItemType type)
+{
+    return inventory.remapPickup(type);
+}
+
+int32 getWeaponAmmo(int32 weapon)
+{
+    return inventory.getAmmo(weapon);
+}
 
 #endif

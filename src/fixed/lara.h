@@ -2690,7 +2690,7 @@ struct Lara : ItemObj
         memset(extraL, 0, sizeof(*extraL));
         extraL->hitQuadrant = -1;
 
-        extraL->weapon = extraL->goalWeapon = WEAPON_PISTOLS; // TODO LEVEL10A
+        extraL->weapon = extraL->goalWeapon = inventory.firstWeapon();
         setWeaponState(WEAPON_STATE_FREE);
         meshSwap(ITEM_LARA, 0xFFFFFFFF);
 
@@ -2698,17 +2698,12 @@ struct Lara : ItemObj
 
         if (isHome) {
             meshSwap(ITEM_LARA_SPEC, JOINT_MASK_UPPER | JOINT_MASK_LOWER);
-            extraL->ammo[WEAPON_PISTOLS] = 0;
         } else {
-            extraL->ammo[WEAPON_PISTOLS] = -1;
-            extraL->ammo[WEAPON_MAGNUMS] = -1;
-            extraL->ammo[WEAPON_UZIS] = -1;
-            extraL->ammo[WEAPON_SHOTGUN] = -1;
-
-            if (extraL->weapon != WEAPON_MAX)
-            {
+            if (extraL->weapon < WEAPON_SHOTGUN) {
                 meshSwapPistols(JOINT_MASK_LEG_R1 | JOINT_MASK_LEG_L1, JOINT_MASK_ARM_R3 | JOINT_MASK_ARM_L3);
-                // TODO check if shotgun on back
+            }
+
+            if (inventory.hasWeapon(WEAPON_SHOTGUN)) {
                 meshSwapShotgun(false);
             }
 
@@ -3124,17 +3119,13 @@ struct Lara : ItemObj
 
     bool weaponFire(const ExtraInfoLara::Arm* arm)
     {
-        int16 ammo = extraL->ammo[extraL->weapon];
-
-        if (!ammo) {
+        if (!inventory.getAmmo(extraL->weapon)) {
             soundPlay(SND_EMPTY, &pos);
-            extraL->goalWeapon = WEAPON_PISTOLS;
+            extraL->goalWeapon = inventory.hasWeapon(WEAPON_PISTOLS) ? WEAPON_PISTOLS : WEAPON_NONE;
             return false;
         }
 
-        if (ammo > 0) {
-            ammo--;
-        }
+        inventory.useAmmo(extraL->weapon);
 
         const WeaponParams &params = weaponParams[extraL->weapon]; 
 
@@ -3615,7 +3606,7 @@ struct Lara : ItemObj
 
         if (extraL->weaponState == WEAPON_STATE_FREE)
         {
-            if (extraL->ammo[WEAPON_PISTOLS] != 0)
+            if (inventory.hasWeapon(extraL->weapon))
             {
                 setWeaponState(WEAPON_STATE_DRAW);
             }
@@ -3825,6 +3816,17 @@ struct Lara : ItemObj
         {
             extraL->weapon = WEAPON_NONE;
         }
+    }
+
+    void take(ItemType type)
+    {
+        inventory.add(type);
+
+        if (extraL->goalWeapon == WEAPON_NONE) { // she had none
+            extraL->weapon = extraL->goalWeapon = inventory.firstWeapon();
+        }
+
+        inventory.remapPickups();
     }
 
     bool useItem(InvSlot slot)

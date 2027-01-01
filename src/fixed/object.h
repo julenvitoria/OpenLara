@@ -588,7 +588,7 @@ struct Pickup : Object
                 if (!lara->animIsEnd(23))
                     return;
 
-                inventory.add((ItemType)type);
+                lara->take((ItemType)type);
                 gSaveGame.pickups++;
                 room->remove(this);
                 flags &= ~ITEM_FLAG_STATUS;
@@ -622,7 +622,7 @@ struct Pickup : Object
                 if (!lara->animIsEnd(14))
                     return;
 
-                inventory.add((ItemType)type);
+                lara->take((ItemType)type);
                 gSaveGame.pickups++;
                 room->remove(this);
                 flags &= ~ITEM_FLAG_STATUS;

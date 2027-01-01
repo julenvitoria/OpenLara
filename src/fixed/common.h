@@ -1630,8 +1630,6 @@ struct ExtraInfoLara
 
     uint16 meshes[JOINT_MAX];
 
-    int16 ammo[WEAPON_MAX]; // TODO make global
-
     Nav nav;
 
     uint16 lastInput;
@@ -2631,6 +2629,8 @@ enum LevelID
 
 extern const LevelInfo gLevelInfo[LVL_MAX];
 extern LevelID gLevelID;
+extern LevelID gNextLevel;
+extern bool gNextLevelSelect; // chosen in the list, not reached by playing
 
 enum BarType {
     BAR_HEALTH,

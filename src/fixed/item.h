@@ -551,6 +551,8 @@ bool ItemObj::moveTo(const vec3i &point, ItemObj* item, bool lerp)
     return (pos == p && angle == item->angle);
 }
 
+ItemType remapDrop(ItemType type); // inventory.h
+
 ItemObj* ItemObj::add(ItemType type, Room* room, const vec3i &pos, int32 angleY)
 {
     if (!ItemObj::sFirstFree) {
@@ -561,7 +563,7 @@ ItemObj* ItemObj::add(ItemType type, Room* room, const vec3i &pos, int32 angleY)
     ItemObj* item = ItemObj::sFirstFree;
     ItemObj::sFirstFree = item->nextItem;
 
-    item->type = type;
+    item->type = remapDrop(type);
     item->flags = 0;
     item->pos = pos;
     item->angle.y = angleY;
