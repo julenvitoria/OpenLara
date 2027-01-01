@@ -147,6 +147,14 @@ struct Inventory
     int16 entryCounts[SLOT_PASSPORT - SLOT_SCION]; // what Lara had when she came into entryLevel
     LevelID entryLevel;
 
+    struct Totals {
+        uint32 time;
+        uint16 kills;
+        uint16 pickups;
+        uint16 secrets;
+        uint16 secretsMax;
+    } totals; // of the levels finished in this game
+
     int32 height;
     int32 radius;
     int16 pitch;
@@ -246,6 +254,7 @@ struct Inventory
         counts[SLOT_PISTOLS] = 1;
 
         entryLevel = LVL_MAX;
+        memset(&totals, 0, sizeof(totals));
     }
 
     // what Lara carries between levels, the rest stays in the level where it was found
@@ -383,6 +392,7 @@ struct Inventory
         {
             if (select || id == LVL_TR1_1 || id == LVL_TR1_EGYPT) // the expansion is a game of its own
             {
+                memset(&totals, 0, sizeof(totals));
                 setDefault(id);
             }
 
@@ -555,6 +565,7 @@ struct Inventory
     // after the slots there are the ones of the start of the level
     enum {
         SAVE_ENTRY = 32,                            // entryCounts
+        SAVE_TOTALS = 48,
         SAVE_LEVEL = 62,                            // entryLevel + 1
         SAVE_RULES = 63,                            // 0 in the games where the ammo had no end
         START_MAX  = SLOT_PASSPORT - SLOT_SCION,
@@ -566,6 +577,7 @@ struct Inventory
         memset(invSlots, 0, sizeof(gSaveGame.invSlots));
         memcpy(invSlots, counts, sizeof(counts));
         memcpy(invSlots + SAVE_ENTRY, entryCounts, sizeof(entryCounts));
+        memcpy(invSlots + SAVE_TOTALS, &totals, sizeof(totals));
         invSlots[SAVE_LEVEL] = entryLevel + 1;
         invSlots[SAVE_RULES] = 1;
     }
@@ -577,11 +589,13 @@ struct Inventory
         if (invSlots[SAVE_RULES])
         {
             memcpy(entryCounts, invSlots + SAVE_ENTRY, sizeof(entryCounts));
+            memcpy(&totals, invSlots + SAVE_TOTALS, sizeof(totals));
             entryLevel = LevelID(invSlots[SAVE_LEVEL] - 1);
         }
         else // every weapon and ammo that she took were only counted
         {
             entryLevel = LVL_MAX;
+            memset(&totals, 0, sizeof(totals));
 
             for (int32 i = SLOT_PISTOLS; i <= SLOT_UZIS; i += 2)
             {

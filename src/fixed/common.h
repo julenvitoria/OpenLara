@@ -2300,6 +2300,7 @@ enum StringID {
 // common
     , STR_LOADING
     , STR_LEVEL_STATS
+    , STR_FINAL_STATS
     , STR_HINT_SAVING
     , STR_HINT_SAVING_DONE
     , STR_HINT_SAVING_ERROR
@@ -2630,6 +2631,7 @@ enum LevelID
 extern const LevelInfo gLevelInfo[LVL_MAX];
 extern LevelID gLevelID;
 extern LevelID gNextLevel;
+extern LevelID gEndGame; // the level that ended the game, until the credits are over
 extern bool gNextLevelSelect; // chosen in the list, not reached by playing
 
 enum BarType {
@@ -2963,6 +2965,7 @@ bool usePickup(ItemObj* item);
 
 void startLevel(LevelID id);
 void nextLevel(LevelID next);
+void finishLevel();
 void gameStore();
 bool gameSave();
 bool gameRestore();
@@ -2999,6 +3002,11 @@ bool osLoadGame();
 void osJoyVibrate(int32 index, int32 L, int32 R);
 void osSetPalette(const uint16* palette);
 const void* osLoadScreen(LevelID id);
+#ifdef __GNW__
+const void* osLoadPicture(const char* name); // palette and pixels, NULL if it is not there
+#else
+inline const void* osLoadPicture(const char*) { return NULL; }
+#endif
 const void* osLoadLevel(LevelID id);
 
 #ifdef PROFILING

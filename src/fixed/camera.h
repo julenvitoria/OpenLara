@@ -76,7 +76,7 @@ void Camera::updateCinematic()
 
     if (timer >= level.cameraFramesCount) {
         timer = level.cameraFramesCount - 1;
-        nextLevel(LevelID(gLevelID + 1));
+        finishLevel();
     }
 }
 

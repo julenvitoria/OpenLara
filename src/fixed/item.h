@@ -384,7 +384,7 @@ void ItemObj::animCmd(bool fx, const Anim* anim)
 
                         case FX_FINISH_LEVEL :
                         {
-                            nextLevel(LevelID(gLevelID + 1));
+                            finishLevel();
                             break;
                         }
 

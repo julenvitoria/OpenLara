@@ -1131,7 +1131,7 @@ void checkTrigger(const FloorData* fd, ItemObj* lara)
             }
 
             case TRIGGER_ACTION_END:
-                nextLevel(LevelID(gLevelID + 1));
+                finishLevel();
                 break;
 
             case TRIGGER_ACTION_SOUNDTRACK:

@@ -26,6 +26,7 @@ const char* const STR_EN[STR_MAX] = { ""
       "PICKUPS %d@@"
       "SECRETS %d of %d@@"
       "TIME TAKEN %s"
+    , "Final Statistics"
     , "Saving game..."
 #if defined(__GNW__)
     , "Game saved!"

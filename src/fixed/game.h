@@ -13,6 +13,7 @@
 #include "nav.h"
 #include "level.h"
 #include "inventory.h"
+#include "ending.h"
 
 EWRAM_DATA LevelID gNextLevel = LVL_MAX;
 EWRAM_DATA bool gNextLevelSelect = false;
@@ -29,6 +30,7 @@ void nextLevel(LevelID next)
 #endif
     gNextLevel = next;
     gNextLevelSelect = false;
+    endReset();
 }
 
 EWRAM_DATA EffectType gLevelEffect = FX_NONE;
@@ -622,6 +624,9 @@ void gameUpdate(int32 frames)
         sndPlayTrack(getAmbientTrack());
     }
 
+    if (endUpdate(frames))
+        return;
+
     if (inventory.state != INV_STATE_NONE)
     {
         Lara* lara = (Lara*)inventory.lara;
@@ -644,6 +649,11 @@ void gameUpdate(int32 frames)
             updateItems();
         }
         updateLevel(frames);
+
+        gSaveGame.time += frames;
+
+        if (gEndScreen != END_SCREEN_NONE)
+            return;
     }
 
     if ((gNextLevel != LVL_MAX) && (inventory.state == INV_STATE_NONE))
@@ -657,6 +667,10 @@ void gameUpdate(int32 frames)
         } else {
             inventory.enterLevel(gLevelID, gNextLevelSelect);
             startLevel(gLevelID);
+
+            if (gLevelID == LVL_TR1_TITLE) {
+                endStartCredits();
+            }
         }
         gameUpdate(1);
     }
@@ -669,7 +683,11 @@ void gameRender()
 
         setViewport(RectMinMax(0, 0, FRAME_WIDTH, FRAME_HEIGHT));
 
-        if (inventory.state == INV_STATE_NONE)
+        if (endDraw())
+        {
+            // the credits
+        }
+        else if (inventory.state == INV_STATE_NONE)
         {
             clear();
 
@@ -684,10 +702,14 @@ void gameRender()
                 }
             #endif
 
-                if (players[i])
+                if (players[i] && (gEndScreen == END_SCREEN_NONE))
                 {
                     drawHUD(players[i]);
                 }
+            }
+
+            if (gEndScreen == END_SCREEN_STATS) {
+                endDrawStats();
             }
         } else {
             inventory.draw();
