@@ -2362,14 +2362,14 @@ struct Mutant : Enemy
     {
         if (health <= 0 && health != NOT_ENEMY)
         {
-            // there is no death animation, mutants explode in the original game
-            // TODO flying mesh parts
+            // there is no death animation
             soundPlay(SND_MUTANT_DEATH, &pos);
 
             for (int32 i = 1; i < 15; i += 3) {
                 fxBlood(pos + getJoint(i, _vec3i(0, 0, 0)), int16(rand_draw() - ANGLE_90) << 1, 32);
             }
             fxSmoke(pos + getJoint(1, _vec3i(0, 0, 0)));
+            explode(100);
 
             if (extraE) {
                 disable();
@@ -2577,6 +2577,23 @@ struct Centaur : Enemy
         if (health <= 0) {
             animSet(level.models[type].animIndex + ANIM_DEATH, true);
         }
+    }
+
+    virtual void update()
+    {
+        bool dead = (health <= 0) && (health != NOT_ENEMY);
+
+        Enemy::update();
+
+        if (!dead || health != NOT_ENEMY)
+            return;
+
+        // end of the death animation
+        soundPlay(SND_MUTANT_DEATH, &pos);
+        explode(100);
+
+        flags &= ~ITEM_FLAG_STATUS;
+        flags |= ITEM_FLAG_STATUS_INVISIBLE;
     }
 
     virtual int32 updateState()
@@ -3381,13 +3398,13 @@ struct Adam : Enemy
             return;
 
         // end of the death animation, it explodes and opens the way
-        // TODO flying mesh parts
         soundPlay(SND_MUTANT_DEATH, &pos);
 
         for (int32 i = 1; i < level.models[type].count; i += 5) {
             fxBlood(pos + getJoint(i, _vec3i(0, 0, 0)), int16(rand_draw() - ANGLE_90) << 1, 64);
         }
         fxExplosion(pos + getJoint(1, _vec3i(0, 0, 0)));
+        explode(150);
 
         flags &= ~ITEM_FLAG_STATUS;
         flags |= ITEM_FLAG_STATUS_INVISIBLE;

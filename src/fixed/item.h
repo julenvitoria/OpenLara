@@ -702,6 +702,37 @@ void ItemObj::fxExplosion(const vec3i &fxPos)
     explosion->flags |= ITEM_FLAG_ANIMATED;
 }
 
+// every visible mesh flies on its own, it hurts where it falls
+void ItemObj::explode(int32 damage)
+{
+    enum { FREE_ITEMS = 8 }; // for the bullets, the blood and what the enemies drop
+
+    int32 free = -FREE_ITEMS;
+    for (ItemObj* item = ItemObj::sFirstFree; item; item = item->nextItem) {
+        free++;
+    }
+
+    const Model* model = level.models + type;
+
+    for (int32 i = 0; (i < model->count) && (free > 0); i++)
+    {
+        if (!(visibleMask & (1 << i)))
+            continue;
+
+        ItemObj* part = ItemObj::add(ITEM_BODY_PART, room, pos + getJoint(i, _vec3i(0, 0, 0)), int16(rand_draw() - ANGLE_90) << 1);
+
+        if (!part)
+            return;
+
+        part->frameIndex = model->start + i;
+        part->health = damage;
+        part->hSpeed = rand_draw() >> 8;
+        part->vSpeed = -(rand_draw() >> 8);
+        part->intensity = intensity;
+        free--;
+    }
+}
+
 void ItemObj::fxSplash()
 {
     vec3i fxPos = pos;
@@ -1679,6 +1710,7 @@ ItemObj* ItemObj::init(Room* room)
         // INIT_ITEM( UNUSED_19             , ??? );
         // INIT_ITEM( UNUSED_20             , ??? );
         // INIT_ITEM( UNUSED_21             , ??? );
+        INIT_ITEM( BODY_PART             , BodyPart );
         // INIT_ITEM( LARA_BRAID            , ??? );
         // INIT_ITEM( GLYPHS                , ??? );
     }

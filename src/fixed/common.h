@@ -1382,7 +1382,7 @@ void laraApplyFlow(Lara* lara, int32 sinkIndex);
     E( UNUSED_19             ) \
     E( UNUSED_20             ) \
     E( UNUSED_21             ) \
-    E( UNUSED_22             ) \
+    E( BODY_PART             ) /* not in the levels */ \
     E( LARA_BRAID            ) \
     E( GLYPHS                )
 
@@ -1736,6 +1736,7 @@ struct ItemObj
     void fxBlood(const vec3i &fxPos, int16 fxAngleY, int16 fxSpeed);
     void fxSmoke(const vec3i &fxPos);
     void fxExplosion(const vec3i &fxPos);
+    void explode(int32 damage);
     void fxSplash();
 
     int32 getFrames(const AnimFrame* &frameA, const AnimFrame* &frameB, int32 &animFrameRate) const;
@@ -2939,6 +2940,7 @@ void drawLevelInit();
 void drawLevelFree();
 void drawText(int32 x, int32 y, const char* text, TextAlign align);
 void time2str(int32 time, char* str);
+void drawMesh(int32 meshIndex);
 void drawModel(const ItemObj* item);
 void drawSprite(const ItemObj* item);
 void drawRooms(Camera* camera);

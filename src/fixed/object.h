@@ -1190,6 +1190,88 @@ struct Dart : Object
 };
 
 
+struct BodyPart : Object // frameIndex is the mesh, health is the damage
+{
+    enum {
+        TIME_LIFE = 10 * 30
+    };
+
+    BodyPart(Room* room) : Object(room)
+    {
+        flags &= ~ITEM_FLAG_COLLISION;
+        timer = TIME_LIFE;
+        activate();
+    }
+
+    virtual void collide(Lara* lara, CollisionInfo* cinfo) {}
+
+    virtual void update()
+    {
+        angle.x += ANGLE(5);
+        angle.z += ANGLE(10);
+
+        vSpeed += GRAVITY;
+
+        int32 s, c;
+        sincos(angle.y, s, c);
+        pos.x += s * hSpeed >> FIXED_SHIFT;
+        pos.y += vSpeed;
+        pos.z += c * hSpeed >> FIXED_SHIFT;
+
+        updateRoom();
+
+        const Sector* sector = room->getSector(pos.x, pos.z);
+        int32 ceiling = sector->getCeiling(pos.x, pos.y, pos.z);
+
+        Lara* lara = getLara(pos);
+        vec3i d = lara->pos - pos;
+        int32 range = health * 2;
+
+        if ((lara->health > 0) && (abs(d.x) < range) && (abs(d.y) < range) && (abs(d.z) < range))
+        {
+            lara->hit(health, pos, 0);
+        }
+        else if (pos.y < roomFloor)
+        {
+            if (pos.y < ceiling)
+            {
+                pos.y = ceiling;
+                vSpeed = -vSpeed;
+            }
+
+            if (--timer <= 0) { // out of the level
+                remove();
+            }
+            return;
+        }
+
+        fxExplosion(pos);
+        remove();
+    }
+
+    virtual void draw()
+    {
+        vec3i d = pos - gCameraViewPos;
+
+        if (!sphereIsVisible(d.x, d.y, d.z, 256))
+            return;
+
+        matrixPush();
+        matrixTranslateAbs(pos.x, pos.y, pos.z);
+        matrixRotateYXZ(angle.x, angle.y, angle.z);
+
+        if (intensity) {
+            calcLightingStatic(intensity << 5);
+        } else {
+            calcLightingDynamic(room, pos);
+        }
+
+        drawMesh(frameIndex);
+
+        matrixPop();
+    }
+};
+
 struct Bullet : Object // of Natla: angle is the direction, it is not saved
 {
     enum {
