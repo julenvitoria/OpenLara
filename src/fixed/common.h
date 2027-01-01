@@ -3019,6 +3019,9 @@ void dmaCopy(const void* src, void* dst, uint32 size);
 int32 osGetSystemTimeMS();
 bool osSaveSettings();
 bool osLoadSettings();
+int32 osLoadDemo(LevelID id, void* data, int32 maxSize); // size, 0 if there is none
+bool demoIsActive();
+int32 demoInput();
 bool osCheckSave();
 
 struct SaveInfo

@@ -372,6 +372,8 @@ void resetLara(int32 index, int32 roomIndex, const vec3i &pos, int32 angleY)
     rooms[roomIndex].add(lara);
 }
 
+#include "demo.h"
+
 // enemies inside of statues and eggs, they are part of the saved game like any other item
 void createHiddenEnemies()
 {
@@ -630,6 +632,10 @@ void gameUpdate(int32 frames)
     if (endUpdate(frames))
         return;
 
+#ifdef __GNW__
+    demoUpdate(frames);
+#endif
+
     if (inventory.state != INV_STATE_NONE)
     {
         Lara* lara = (Lara*)inventory.lara;
@@ -671,6 +677,10 @@ void gameUpdate(int32 frames)
             inventory.enterLevel(gLevelID, gNextLevelSelect);
             startLevel(gLevelID);
 
+        #ifdef __GNW__
+            demoLevel();
+        #endif
+
             if (gLevelID == LVL_TR1_TITLE) {
                 endStartCredits();
             }
@@ -708,6 +718,9 @@ void gameRender()
                 if (players[i] && (gEndScreen == END_SCREEN_NONE))
                 {
                     drawHUD(players[i]);
+                #ifdef __GNW__
+                    demoDraw();
+                #endif
                 }
             }
 

@@ -2727,6 +2727,13 @@ struct Lara : ItemObj
 
         input = 0;
 
+    #ifdef __GNW__
+        if (demoIsActive()) {
+            input = demoInput();
+            return;
+        }
+    #endif
+
     #if defined(__3DO__)
         if (keys & IK_A) input |= IN_JUMP;
         if (keys & IK_B) input |= IN_ACTION;
