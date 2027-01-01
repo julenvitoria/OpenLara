@@ -10,7 +10,11 @@ Level level;
     extern uint8 gLightmap[256 * 32]; // SDRAM 8k at 0x6000000
 #else
     #ifndef MODEHW
+    #ifdef __GNW__
+        uint8 gLightmapData[256 * (LIGHTMAP_GUARD + 32)];
+    #else
         IWRAM_DATA uint8 gLightmap[256 * 32]; // IWRAM 8k
+    #endif
     #endif
 #endif
 

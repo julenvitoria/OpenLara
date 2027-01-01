@@ -275,7 +275,14 @@ bool read_PKD(DataStream &f)
     // initialize global pointers
     gBrightness = -128;
     palSet(level.palette, gSettings.video_gamma << 4, gBrightness);
+#ifdef __GNW__
+    for (int32 i = 0; i < LIGHTMAP_GUARD; i++) {
+        memcpy(gLightmapData + 256 * i, level.lightmap, 256);
+    }
+    memcpy(gLightmap, level.lightmap, 256 * 32);
+#else
     memcpy(gLightmap, level.lightmap, sizeof(gLightmap));
+#endif
 #endif
 
     /* Reject levels that still exceed GNW limits (avoid silent buffer overruns). */

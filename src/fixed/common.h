@@ -2711,6 +2711,13 @@ X_INLINE uint32 swap32(uint32 x) {
 
 
 extern int32 gRandSeedLogic;
+
+#ifdef __GNW__
+// the light of a tall polygon can end a bit under 0: copies of the brightest row before the table
+#define LIGHTMAP_GUARD  2
+extern uint8 gLightmapData[256 * (LIGHTMAP_GUARD + 32)];
+#define gLightmap       (gLightmapData + 256 * LIGHTMAP_GUARD)
+#endif
 extern int32 gRandSeedDraw;
 
 int32 rand_logic();

@@ -9,7 +9,9 @@
 #include "common.h"
 #endif
 
+#ifndef __GNW__
 extern uint8 gLightmap[256 * 32];
+#endif
 extern const uint8* gTile;
 
 #ifdef USE_ASM
