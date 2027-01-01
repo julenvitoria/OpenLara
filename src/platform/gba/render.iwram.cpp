@@ -65,7 +65,9 @@ extern Level level;
 
 const uint8* gTile;
 
+#ifndef GNW_HIRES
 EWRAM_DATA uint8 gBackgroundCopy[FRAME_WIDTH * FRAME_HEIGHT];   // EWRAM 37.5k
+#endif
 EWRAM_DATA ALIGN8 Vertex gVertices[MAX_VERTICES];               // EWRAM 16k
 EWRAM_DATA Face gFaces[MAX_FACES];                              // EWRAM 30k
 Face* gOT[OT_SIZE];                                             // IWRAM 2.5k
@@ -551,9 +553,15 @@ int32 sphereIsVisible_c(int32 sx, int32 sy, int32 sz, int32 r)
     z = PERSPECTIVE_DZ(z);
     if (z >= DIV_TABLE_SIZE) z = DIV_TABLE_SIZE - 1;
     int32 d = FixedInvU(z);
+#ifdef PROJECT
+    x = PROJECT(x, d);
+    y = PROJECT(y, d);
+    r = PROJECT(r, d);
+#else
     x = (x * d) >> 12;
     y = (y * d) >> 12;
     r = (r * d) >> 12;
+#endif
 
     x += (FRAME_WIDTH  / 2);
     y += (FRAME_HEIGHT / 2);
@@ -1286,11 +1294,22 @@ void renderBar(int32 x, int32 y, int32 width, int32 value, BarType type)
 
 void renderBackground(const void* background)
 {
+#ifdef GNW_HIRES
+    if (!background) {
+        clear();
+        return;
+    }
+#endif
     dmaCopy(background, (void*)fb, FRAME_WIDTH * FRAME_HEIGHT);
 }
 
 void* copyBackground()
 {
+#ifdef GNW_HIRES
+    uint8* gBackgroundCopy = (uint8*)osGetBackground();
+    if (!gBackgroundCopy)
+        return NULL;
+#endif
     dmaCopy((void*)fb, gBackgroundCopy, FRAME_WIDTH * FRAME_HEIGHT);
 
     palGrayRemap(gBackgroundCopy, FRAME_WIDTH * FRAME_HEIGHT);

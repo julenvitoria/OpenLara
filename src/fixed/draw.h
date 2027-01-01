@@ -937,7 +937,7 @@ void drawHUD(Lara* lara)
             for (char* ptr = buf; *ptr; ptr++) {
                 *ptr -= 47; // small digits
             }
-            drawText(-16, y + 20, buf, TEXT_ALIGN_RIGHT); // the screen hides 13 at each side
+            drawText((FRAME_WIDTH == 240) ? -16 : -4, y + 20, buf, TEXT_ALIGN_RIGHT); // in 240 the screen hides 13 at each side
         }
     }
 }

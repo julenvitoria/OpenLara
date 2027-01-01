@@ -165,8 +165,13 @@
     #define ROM_READ
 
     #define MODE4
+#ifdef GNW_HIRES /* every pixel of the screen */
+    #define FRAME_WIDTH  320
+    #define FRAME_HEIGHT 240
+#else
     #define FRAME_WIDTH  240
     #define FRAME_HEIGHT 160
+#endif
 
     #define USE_FMT     (LVL_FMT_PKD)
 
@@ -2264,12 +2269,18 @@ struct ADPCM4_STATE
 
     #define PERSPECTIVE_DZ(z) ((z >> 4) + (z >> 6))
 
+#ifdef GNW_HIRES /* the same view in 240 lines, not in 160 */
+    #define PROJECT(x, d) ((((x) * (d)) >> (14 - PROJ_SHIFT)) * 3 >> 3)
+#else
+    #define PROJECT(x, d) (((x) * (d)) >> (16 - PROJ_SHIFT))
+#endif
+
     #define PERSPECTIVE(x, y, z) {\
         int32 dz = PERSPECTIVE_DZ(z);\
         if (dz >= DIV_TABLE_SIZE) dz = DIV_TABLE_SIZE - 1;\
         int32 d = FixedInvU(dz);\
-        x = (x * d) >> (16 - PROJ_SHIFT);\
-        y = (y * d) >> (16 - PROJ_SHIFT);\
+        x = PROJECT(x, d);\
+        y = PROJECT(y, d);\
     }
 #else
     #define PERSPECTIVE(x, y, z) {\
@@ -2931,6 +2942,9 @@ void renderBorder(int32 x, int32 y, int32 width, int32 height, int32 color1, int
 void renderBar(int32 x, int32 y, int32 width, int32 value, BarType type);
 void renderBackground(const void* background);
 void* copyBackground();
+#ifdef GNW_HIRES
+void* osGetBackground(); // memory for a whole image, NULL if there is none
+#endif
 
 int32 getTextWidth(const char* text);
 
