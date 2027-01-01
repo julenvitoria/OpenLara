@@ -196,6 +196,8 @@ struct Inventory
     int32   nextIndex;
     int32   optionIndex;
     int32   optionsCount;
+    bool    saveMessage;            // saved or not, in place of the list
+    SaveInfo saves[SAVE_SLOTS];     // level < 0 if it is empty
     int32   optionsWidth;
     int32   optionsHeight;
 
@@ -212,7 +214,8 @@ struct Inventory
         OPT_BAR,
         OPT_SWITCH,
         OPT_VALUE,
-        OPT_TEXT
+        OPT_TEXT,
+        OPT_SAVE
     };
 
     #define OPTION(t,s,v)\
@@ -225,6 +228,7 @@ struct Inventory
     #define OPTION_BTN(s,v)      optionsHeight += 18; OPTION(OPT_BUTTON, s, v)
     #define OPTION_BAR(s,v)      optionsHeight += 18; OPTION(OPT_BAR, s, v)
     #define OPTION_SWITCH(s,v)   optionsHeight += 18; OPTION(OPT_SWITCH, s, v)
+    #define OPTION_SAVE(slot)    optionsHeight += 18; OPTION(OPT_SAVE, STR_EMPTY, slot)
     #define OPTION_TEXT(s)       optionsHeight += 18; OPTION(OPT_TEXT, s, 0)
 
     struct Option
@@ -1088,7 +1092,7 @@ struct Inventory
 
     void onPassport()
     {
-        if ((passportPage == PASSPORT_PAGE_SAVE_GAME) && (optionsCount > 0)) // saved or error message
+        if (saveMessage)
         {
             if (lara->isKeyHit(IN_ACTION) || lara->isKeyHit(IN_JUMP))
             {
@@ -1129,15 +1133,32 @@ struct Inventory
 
             if (passportPage == PASSPORT_PAGE_LOAD_GAME)
             {
-                nextLevel(LevelID(opt.value));
-                gNextLevelSelect = true;
+                if (opt.type == OPT_SAVE) {
+                    gSettings.save_slot = opt.value;
+                    nextLevel(LVL_LOAD);
+                } else {
+                    nextLevel(LevelID(opt.value));
+                    gNextLevelSelect = true;
+                }
                 frameTarget = 0;
                 nextState = INV_STATE_CLOSE;
             }
             
             if (passportPage == PASSPORT_PAGE_SAVE_GAME)
             {
+                int32 last = gSettings.save_slot;
+                gSettings.save_slot = opt.value;
+
                 bool saved = gameSave();
+
+                if (!saved) {
+                    gSettings.save_slot = last;
+                } else if (last != opt.value) {
+                    osSaveSettings();
+                }
+
+                saveMessage = true;
+                optionsWidth = 216;
 
                 optionsHeight = 4;
                 optionsCount = 0;
@@ -1494,12 +1515,60 @@ struct Inventory
         }
     }
 
+    void readSaves()
+    {
+        for (int32 i = 0; i < SAVE_SLOTS; i++)
+        {
+            if (!osGetSaveInfo(i, saves[i])) {
+                saves[i].level = -1;
+            }
+        }
+    }
+
+    // 1 Caves        3:07
+    void drawSave(int32 slot, int32 y)
+    {
+        const SaveInfo &save = saves[slot];
+        char buf[32];
+        int32 x = (FRAME_WIDTH - optionsWidth) / 2 + 6;
+
+        int2str(slot + 1, buf);
+        drawText(x, y, buf, TEXT_ALIGN_LEFT);
+        x += 12;
+
+        if (save.level < 0)
+        {
+            drawText(x, y, STR[STR_EMPTY_SLOT], TEXT_ALIGN_LEFT);
+            return;
+        }
+
+        int32 title = gLevelInfo[save.level].title;
+        const char* str = STR[(title == STR_EMPTY) ? STR_CURRENT_POSITION : title];
+        drawText(x, y, str, TEXT_ALIGN_LEFT);
+
+        if (save.time == 0) // of a version that did not count it
+            return;
+
+        time2str(save.time, buf);
+
+        for (char* ptr = buf; *ptr; ptr++) {
+            if (*ptr != ':') {
+                *ptr -= 47; // small digits
+            }
+        }
+
+        if (x + getTextWidth(str) + 6 + getTextWidth(buf) <= (FRAME_WIDTH + optionsWidth) / 2 - 6) {
+            drawText(-(FRAME_WIDTH - optionsWidth) / 2 - 6, y, buf, TEXT_ALIGN_RIGHT);
+        }
+    }
+
     void initOptions()
     {
         optionsCount = 0;
         optionIndex = 0;
         optionsWidth = 216;
         optionsHeight = 4;
+        saveMessage = false;
 
         InvSlot slot = itemsList[itemIndex];
 
@@ -1507,6 +1576,8 @@ struct Inventory
         {
             case SLOT_PASSPORT:
             {
+                optionsWidth = 236; // the titles and the time
+
                 if (passportPage == PASSPORT_PAGE_LOAD_GAME)
                 {
 #if defined(__GNW__)
@@ -1525,12 +1596,40 @@ struct Inventory
                     OPTION_BTN(STR_TR1_LEVEL1, LVL_TR1_1);
                     OPTION_BTN(STR_TR1_LEVEL2, LVL_TR1_2);
 #endif
-                    if (osCheckSave())
+                    readSaves();
+
+                    bool space = false;
+                    int32 last = -1;
+
+                    for (int32 i = 0; i < SAVE_SLOTS; i++)
                     {
-                        OPTION_SPACE();
-                        OPTION_BTN(STR_CURRENT_POSITION, LVL_LOAD);
-                        optionIndex = optionsCount - 1;
+                        if (saves[i].level < 0)
+                            continue;
+
+                        if (!space) {
+                            OPTION_SPACE();
+                            space = true;
+                        }
+
+                        OPTION_SAVE(i);
+
+                        if (last != gSettings.save_slot) { // that one, or any other
+                            last = i;
+                            optionIndex = optionsCount - 1;
+                        }
                     }
+                }
+
+                if (passportPage == PASSPORT_PAGE_SAVE_GAME)
+                {
+                    readSaves();
+
+                    for (int32 i = 0; i < SAVE_SLOTS; i++)
+                    {
+                        OPTION_SAVE(i);
+                    }
+
+                    optionIndex = gSettings.save_slot;
                 }
                 break;
             }
@@ -1650,6 +1749,12 @@ struct Inventory
                 case OPT_TEXT:
                 {
                     drawText(0, y + 16, STR[opt.str], TEXT_ALIGN_CENTER);
+                    break;
+                }
+
+                case OPT_SAVE:
+                {
+                    drawSave(opt.value, y + 16);
                     break;
                 }
             }
@@ -1809,9 +1914,7 @@ struct Inventory
 
                 if ((state == INV_STATE_SHOW) && (itemsList[itemIndex] == SLOT_PASSPORT))
                 {
-                    bool message = (passportPage == PASSPORT_PAGE_SAVE_GAME) && (optionsCount > 0);
-
-                    if (!message && ((page == INV_PAGE_OPTIONS) || (page == INV_PAGE_DEATH)))
+                    if (!saveMessage && ((page == INV_PAGE_OPTIONS) || (page == INV_PAGE_DEATH)))
                     {
                         int32 len = getTextWidth(str);
                         if ((passportPage == PASSPORT_PAGE_LOAD_GAME) || (passportPage == PASSPORT_PAGE_SAVE_GAME)) {

@@ -65,6 +65,7 @@ const char* const STR_EN[STR_MAX] = { ""
 // save game page
     , "Save Game?"
     , "Current Position"
+    , "Empty"
 // inventory option
     , "Game"
     , "Map"

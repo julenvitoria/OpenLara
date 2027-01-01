@@ -336,6 +336,7 @@ void gameInit()
     gSettings.controls_swap = 0;
     gSettings.audio_sfx = 1;
     gSettings.audio_music = 1;
+    gSettings.save_slot = 0;
     gSettings.video_gamma = 0;
     gSettings.video_fps = 1;
     gSettings.video_vsync = 0;

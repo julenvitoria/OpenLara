@@ -1834,6 +1834,7 @@ struct Settings
     uint8 controls_swap:1;
     uint8 audio_sfx:1;
     uint8 audio_music:1;
+    uint8 save_slot:2; // the last one used
     uint8 video_gamma:5;
     uint8 video_fps:1;
     uint8 video_vsync:1;
@@ -2349,6 +2350,7 @@ enum StringID {
 // save game page
     , STR_SAVEGAME
     , STR_CURRENT_POSITION
+    , STR_EMPTY_SLOT
 // inventory option
     , STR_GAME
     , STR_MAP
@@ -2936,6 +2938,7 @@ void drawFree();
 void drawLevelInit();
 void drawLevelFree();
 void drawText(int32 x, int32 y, const char* text, TextAlign align);
+void time2str(int32 time, char* str);
 void drawModel(const ItemObj* item);
 void drawSprite(const ItemObj* item);
 void drawRooms(Camera* camera);
@@ -2997,6 +3000,25 @@ int32 osGetSystemTimeMS();
 bool osSaveSettings();
 bool osLoadSettings();
 bool osCheckSave();
+
+struct SaveInfo
+{
+    int32 level;
+    int32 time;
+};
+
+#ifdef __GNW__
+#define SAVE_SLOTS 4 // gSettings.save_slot, used by osSaveGame and osLoadGame
+bool osGetSaveInfo(int32 slot, SaveInfo &info);
+#else
+#define SAVE_SLOTS 1
+inline bool osGetSaveInfo(int32, SaveInfo &info)
+{
+    info.level = LVL_TR1_TITLE; // not known
+    info.time = 0;
+    return osCheckSave();
+}
+#endif
 bool osSaveGame();
 bool osLoadGame();
 void osJoyVibrate(int32 index, int32 L, int32 R);

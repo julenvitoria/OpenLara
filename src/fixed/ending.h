@@ -194,30 +194,11 @@ bool endUpdate(int32 frames)
     return true;
 }
 
-char* endTime(char* ptr, int32 value, bool two)
-{
-    if (two && value < 10) {
-        *ptr++ = '0';
-    }
-    int2str(value, ptr);
-    while (*ptr) ptr++;
-    return ptr;
-}
-
 // STR_LEVEL_STATS: %s title, %d kills, pickups, secrets, secrets of the level, %s time; @ is half a line
 void endDrawStats()
 {
     char time[32];
-    char* t = time;
-    int32 seconds = gEndStats.time / 30;
-    if (seconds >= 3600)
-    {
-        t = endTime(t, seconds / 3600, false);
-        *t++ = ':';
-    }
-    t = endTime(t, seconds / 60 % 60, seconds >= 3600);
-    *t++ = ':';
-    endTime(t, seconds % 60, true);
+    time2str(gEndStats.time, time);
 
     const char* strings[2] = { STR[gEndStats.title], time };
     const int32 numbers[4] = { gEndStats.kills, gEndStats.pickups, gEndStats.secrets, gEndStats.secretsMax };

@@ -194,6 +194,31 @@ void drawText(int32 x, int32 y, const char* text, TextAlign align)
     }
 }
 
+char* time2strPart(char* ptr, int32 value, bool two)
+{
+    if (two && value < 10) {
+        *ptr++ = '0';
+    }
+    int2str(value, ptr);
+    while (*ptr) ptr++;
+    return ptr;
+}
+
+// 3:07 or 1:03:07, [time] in steps of the game (30 in a second)
+void time2str(int32 time, char* str)
+{
+    int32 seconds = time / 30;
+
+    if (seconds >= 3600)
+    {
+        str = time2strPart(str, seconds / 3600, false);
+        *str++ = ':';
+    }
+    str = time2strPart(str, seconds / 60 % 60, seconds >= 3600);
+    *str++ = ':';
+    time2strPart(str, seconds % 60, true);
+}
+
 void drawMesh(int32 meshIndex)
 {
     renderMesh(level.meshes[meshIndex]);
