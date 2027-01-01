@@ -1158,7 +1158,6 @@ struct Inventory
                 }
 
                 saveMessage = true;
-                optionsWidth = 216;
 
                 optionsHeight = 4;
                 optionsCount = 0;
@@ -1525,7 +1524,7 @@ struct Inventory
         }
     }
 
-    // 1 Caves        3:07
+    // 1 Caves
     void drawSave(int32 slot, int32 y)
     {
         const SaveInfo &save = saves[slot];
@@ -1545,10 +1544,17 @@ struct Inventory
         int32 title = gLevelInfo[save.level].title;
         const char* str = STR[(title == STR_EMPTY) ? STR_CURRENT_POSITION : title];
         drawText(x, y, str, TEXT_ALIGN_LEFT);
+    }
 
-        if (save.time == 0) // of a version that did not count it
+    // the time played in the level, small
+    void drawSaveTime(int32 slot, int32 y)
+    {
+        const SaveInfo &save = saves[slot];
+
+        if (save.level < 0 || save.time == 0) // empty, or of a version that did not count it
             return;
 
+        char buf[32];
         time2str(save.time, buf);
 
         for (char* ptr = buf; *ptr; ptr++) {
@@ -1557,9 +1563,7 @@ struct Inventory
             }
         }
 
-        if (x + getTextWidth(str) + 6 + getTextWidth(buf) <= (FRAME_WIDTH + optionsWidth) / 2 - 6) {
-            drawText(-(FRAME_WIDTH - optionsWidth) / 2 - 6, y, buf, TEXT_ALIGN_RIGHT);
-        }
+        drawText(0, y, buf, TEXT_ALIGN_CENTER);
     }
 
     void initOptions()
@@ -1576,8 +1580,6 @@ struct Inventory
         {
             case SLOT_PASSPORT:
             {
-                optionsWidth = 236; // the titles and the time
-
                 if (passportPage == PASSPORT_PAGE_LOAD_GAME)
                 {
 #if defined(__GNW__)
@@ -1697,6 +1699,7 @@ struct Inventory
         int32 w = optionsWidth;
         int32 h = visible * 18 + 4;
         int32 y = (FRAME_HEIGHT - h) / 2 - 12;
+        int32 bottom = y + h;
 
         renderFill((FRAME_WIDTH - w) / 2 + 1, y + 1, w - 2, h - 2, 25, 2);
         renderBorder((FRAME_WIDTH - w) / 2, y, w, h, 14, 10, 2);
@@ -1760,6 +1763,10 @@ struct Inventory
             }
 
             y += 18;
+        }
+
+        if (options[optionIndex].type == OPT_SAVE) {
+            drawSaveTime(options[optionIndex].value, bottom + 12);
         }
     }
 
